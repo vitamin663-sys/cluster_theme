@@ -298,6 +298,7 @@ class NskEngine {
             info: s.get('info') !== false && (this.state !== 'on' || this.infoOn),       // turned on while showing: its plates come with the next Show
             design: s.get('design') || 'bold',
             bcButton: s.get('bcButton') !== false,          // 0.9.4: the BC button turns the widgets' pages
+            bcWidgets: s.get('bcWidgets'),
             bcPage: String(s.get('bcPage') || ''),          // each widget's page, as the last press left it (not a setting of the settings screen)
             route: s.get('route') !== false,                // 0.9.10: the route card in the widgets during a route
         };
@@ -314,7 +315,12 @@ class NskEngine {
         const r = this.model.nextPage();
         if (!r) return say('this look shows no widget pages now (' + (this.infoOn ? 'mode ' + this.model.mode : 'no info block') + ')');
         say(r.group + ' page ' + (r.index + 1) + ' of ' + r.n + ': ' + r.name);
-        this.settings.set('bcPage', this.model.pagesText());
+        const profiles = this.settings.get('bcWidgets') || {};
+        const p = profiles[r.group];
+        if (!p) this.settings.set('bcPage', this.model.pagesText());
+        else if (p.remember !== false) this.settings.set('bcWidgets', Object.assign({}, profiles, {
+            [r.group]: Object.assign({}, p, { last: r.name })
+        }));
         return undefined;
     }
 
@@ -348,6 +354,11 @@ class NskEngine {
             this.log.info('show refused: ' + this.reason);
             return { ok: false, msg: this.reason };
         }
+        return this._openPanel();
+    }
+
+    _openPanel() {
+        this.model.enterWidget(this.model.to.key);
         this.state = 'connecting';
         this.reason = 'Connecting to cluster-render';
         this.log.info('show: connecting to ' + this.socketPath);
@@ -429,7 +440,7 @@ class NskEngine {
                 this.settings.set('autoShowAt', 0);
                 this.log.info('automatic Show: a clean minute, the guard\'s mark cleared');
             }
-            if (this.settings.get('autoShow') !== true) { A.readyAt = 0; return; }
+            if (this.settings.get('autoShow') !== true || this.settings.get('appOff') === true) { A.readyAt = 0; return; }
             if (this.state === 'on' || this.state === 'connecting' || (this.state === 'failed' && !A.retry) || A.held) return;
             if (!this.vs.anySeen() || this.vs.hold()) { A.readyAt = 0; return; }
             if (!A.readyAt) A.readyAt = now;
@@ -669,7 +680,8 @@ class NskEngine {
         this._pushUniforms(true);
         this.refs.forEach((ref) => cr.uniform(ref, 'u_a', [1]));     // u_a is 0 until it is set: every layer is opaque only from here
         if (this.textOn && !this._buildInfo(cr)) return undefined;
-        this._startup();
+        if (!this.liveHandoff) this._startup();
+        this.liveHandoff = false;
         if (this._deadmanWanted()) this._armDeadman(true);
         else { this.deadman.user = true; this.log.info('the render-side deadman is off in the settings'); }
         this.state = 'on';

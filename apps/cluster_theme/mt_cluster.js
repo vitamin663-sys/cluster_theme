@@ -59,6 +59,10 @@ V.EFFECTS.forEach((e) => { if (e.of) (PARTS[e.of] = PARTS[e.of] || []).push(e.na
 /** The background's windows onto BMW's drawing: the test pattern outlines them where they are. */
 const WINDOWS = ['u_gearWin', 'u_badgeWin', 'u_holdWin', 'u_parkWin'];
 
+// The four setup rows replace the BC titles and labels. Reuse their physical
+// text layers, leaving a spare slot for the parked test pattern (64 max).
+const ALTERNATE = { title1: 'setup0', title2: 'setup1', r1Label: 'setup2', r2Label: 'setup3' };
+const PHYSICAL = V.TEXTS.filter(t => !/^setup[0-3]$/.test(t.name));
 class ClusterOut extends EventEmitter {
     constructor(o) {
         super();
@@ -239,10 +243,10 @@ class ClusterOut extends EventEmitter {
             if (this.alive) cr.link(ref, 'u_alive', this.alive);
             this.enabled[e.name] = true;
         });
-        V.TEXTS.forEach((t) => {
+        PHYSICAL.forEach((t) => {
             const r = t.place;
             const ref = add(t.name, cr.text({ target, klass: 'content', z: 30, x: r.x, y: r.y, w: r.w, h: r.h, visible: false,
-                font: this.fontRef[t.face], max: t.max, align: t.align, spacing: Math.round(t.spacing * (t.place.w / t.rect.w) * 100) / 100, size: Math.round(t.psize * 100) / 100, color: [1, 1, 1, 1], text: '' }));
+                font: this.fontRef[t.face], max: ALTERNATE[t.name] ? Math.max(t.max, 21) : t.max, align: t.align, spacing: Math.round(t.spacing * (t.place.w / t.rect.w) * 100) / 100, size: Math.round(t.psize * 100) / 100, color: [1, 1, 1, 1], text: '' }));
             if (!ref) this._err('text ' + t.name, 'the client refused the text layer');
             this.enabled[t.name] = true;
         });
@@ -313,17 +317,26 @@ class ClusterOut extends EventEmitter {
         this.bg = U.bg;
         if (this.refs.test && U.bg) n += this._testWindows(U.bg);
         const T = view.texts;
-        V.TEXTS.forEach((spec) => {
+        PHYSICAL.forEach((slot) => {
+            const alt = ALTERNATE[slot.name];
+            const spec = alt && T[alt] && T[alt].text ? V.TEXT[alt] : slot;
             const want = T[spec.name];
-            const ref = this.refs[spec.name];
+            const ref = this.refs[slot.name];
             if (!want || !ref) return;
-            const sent = this.sent[spec.name] || (this.sent[spec.name] = {});
+            const sent = this.sent[slot.name] || (this.sent[slot.name] = {});
+            if ((sent.layout || slot.name) !== spec.name) {
+                this.cr.set(ref, spec.place);
+                sent.layout = spec.name;
+                sent.x = undefined;
+                sent.scale = null;
+                n++;
+            }
             const text = F.covers(F[spec.face], want.text) ? want.text : String(want.text).replace(/[^\x20-\x7e\u00b0\u00b7\u00d7]/g, '?');
             if (sent.text !== text) { if (!sent.text !== !text) texts = true; this.cr.setText(ref, text); sent.text = text; n++; }
             if (!sameNums(sent.color, want.color)) {
                 this.cr.textStyle(ref, { color: want.color.map((c) => Math.round(c * 1000) / 1000) });
                 sent.color = want.color.slice(); n++;
-                if (this.textAnims[spec.name]) { this._armText(spec.name); n++; }   // the fade carries the colour
+                if (this.textAnims[slot.name]) { this._armText(slot.name); n++; }   // the fade carries the colour
             }
             // a size factor (a long string made to fit): the size and spacing, and the layer lower so the baseline stays
             // (mid: so the middle of the figures stays, in a sign)

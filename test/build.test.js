@@ -84,28 +84,29 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
     sig(I.V2, 'statusCarSpeed2', { speedVehicleCentreOfGravity: 0 });
     sig(I.CDS, 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: 0 });
     sig(I.VI, 'statusGearboxDrive', { statusActualGearDrive: 'N_OR_P', statusActualStageDrive: 'P' });
+    assert.strictEqual(eng.targetLook, 'factory');
+    hu.settings.set('modeFallback', 'M');
+    hu.settings.set('modeComfort', 'ID8M');
+    hu.settings.set('modeEcoPro', 'ID8');
+    hu.settings.set('modeSport', 'mtrack');
+    hu.settings.set('modeSportPlus', 'mtrack');
+    hu.settings.set('modeSportInd', 'mtrack');
     hu.ui.comp('BTN_SHOW').emit('action', {});
     await H.waitFor(() => eng.state === 'on', 4000, 'Show');
+    assert.ok(eng.powerOn());
     // the effect layers with the info block's plates, the text layers (the mock's hello has text 1: the info block, the scales' numerals, M's readings) and their two fonts
     const SM = require(path.join(stage, 'source/javascript/nsk_model.js'));
     const NE = require(path.join(stage, 'source/javascript/nsk_engine.js'));
     const want = NE.LAYERS.filter((l) => !l.noText).length + 1 + SM.INFO_SLOTS.length + SM.SCALE_KEYS.length + SM.M_KEYS.length + SM.X_KEYS.length + SM.A_KEYS.length + SM.WR_KEYS.length;      // 0.9.0: the assistants, the seven wr (each look's own); 0.24.0: the words of BMW's message
     await H.waitFor(() => mock.liveLayers().length === want, 2000, want + ' layers at the service');
     assert.strictEqual(mock.fonts.size, 2, 'the info block\'s font and the M font');
-    // the page is the look picker (0.9.13): AUTO framed (the settings' default), each look's picture drawn
-    const PK = require(path.join(stage, 'source/javascript/nsk_picker.js'));
-    const rgb = (x, y) => [0, 1, 2].map((k) => lastFrame.d[(y * 1600 + x) * 4 + k]);
-    const framed = (i) => { const c = PK.cell(i), p = rgb(c.x - 4, c.y + Math.round(c.h / 2)); return p[0] === 0x4a && p[1] === 0xa8 && p[2] === 0xff; };
-    // a picture: bright pixels on three rows across it (0.12.0: the pictures 296 x 111, one row had too few in the dark looks; lit: well over the page's dark)
-    const pictured = (i) => {
+    const PK = require(path.join(stage, 'source/javascript/gallery.js'));
+    await H.waitFor(() => lastFrame && lastFrame.w === 1600 && PK.themes.every((t, i) => {
         const c = PK.cell(i);
-        let n = 0;
-        [1, 2, 3].forEach((q) => { for (let x = c.x; x < c.x + c.w; x += 4) { const p = rgb(x, c.y + Math.round(c.h * q / 4)); if (p[0] + p[1] + p[2] > 90) n++; } });
-        return n > 3;
-    };
-    const others = PK.LOOKS.map((l, i) => i).slice(1);         // 0.10.0: six looks, CURVE among them; 0.11.0: seven, LENS; 0.12.0: eight, AMBER; 0.15.0: nine, HORIZON; 0.16.0: ten, POKER; 0.19.2: nine, LENS gone; 0.19.3: eight, WHITE RING gone
-    await H.waitFor(() => lastFrame && lastFrame.w === 1600 && framed(0) && others.every((i) => !framed(i)), 3000, 'the look picker, AUTO chosen');
-    assert.ok(others.every(pictured), 'the looks\' pictures on the page');
+        for (let y = 15; y < 140; y += 3) for (let x = 14; x < 355; x += 3)
+            if (lastFrame.d[((c.y + y) * 1600 + c.x + x) * 4] > 150) return true;
+        return false;
+    }), 3000, 'eight theme previews');
     // Log (0.6.0): a snapshot line first, then the log a screen per press (0.9.8: as QR codes, two a screen; 0.9.9: the key lines first),
     // back to the status after the last; the page draws them (the loop runs 4 times a second); nothing reaches cluster-render
     const ops0 = mock.ops.length;
@@ -128,6 +129,16 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
     assert.ok(mock.ops.slice(ops0).every((o) => o.op !== 'layer' && o.op !== 'drop'), 'reading the log draws nothing on the cluster');
     hu.ui.comp('BTN_HIDE').emit('action', {});
     await H.waitFor(() => eng.state === 'off' && mock.liveLayers().length === 0 && mock.conns.length === 0, 2000, 'Hide');
+    assert.strictEqual(eng.powerOn(), false);
+    assert.strictEqual(hu.settings.get('appOff'), true);
+    hu.settings.set('autoShow', true);
+    eng.auto.held = false; // a new drive-ready cycle
+    eng.auto.readyAt = eng.now() - 5000;
+    eng._autoTick();
+    assert.strictEqual(eng.state, 'off');
+    assert.strictEqual(eng.auto.readyAt, 0);
+    assert.strictEqual(eng.powerOn(), false);
+    hu.settings.set('autoShow', false);
     // the mode button cycles auto -> M -> ID8 -> ID8 M -> Curve -> Amber -> Horizon -> Poker -> auto (0.9.13: shared/nsk_picker.js CYCLE; 0.9.0: seven looks; Dec 5 2026: six,
     // COMFORT gone; Dec 6 2026: five, FIVE DIAL gone; Dec 7 2026: four, SPORT gone; 0.10.0: five, CURVE; 0.11.0: six, LENS; 0.12.0: seven, AMBER; 0.15.0: eight, HORIZON; 0.16.0: nine, POKER; 0.19.2: eight, LENS gone; 0.19.3: seven, WHITE RING gone)
     const seen = [];
@@ -135,11 +146,74 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
         hu.ui.comp('BTN_MODE').emit('action', {});
         await H.sleep(30);
         seen.push(hu.settings.get('modeSource') === 'manual' ? hu.settings.get('manualMode') : 'AUTO');
-        // the page frames the look chosen (here, the HMI's own PNG page, taps do not reach it: the Mode button stays)
-        if (i === 0) await H.waitFor(() => framed(1) && !framed(0), 3000, 'M framed after Mode');
     }
     assert.deepStrictEqual(seen, ['M', 'ID8', 'ID8M', 'CURVE', 'AMBER', 'HORIZON', 'POKER', 'AUTO']);     // 0.10.0: CURVE last; 0.12.0: AMBER after it; 0.15.0: HORIZON; 0.16.0: POKER
     assert.ok(!log.has(/^E /), 'no error logged: ' + log.lines.filter((l) => /^E /.test(l)).join(' | '));
+    // Exercise actual FES notifications through the built app and the mock socket.
+    const mode = m => sig('de.bmw.infotainment.drivingexcitement.FES', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: m });
+    const feed = () => {
+        sig(I.V2, 'statusCarSpeed2', { speedVehicleCentreOfGravity: 0 });
+        sig(I.CDS, 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: 3200 });
+    };
+    const keep = setInterval(feed, 80);
+    try {
+        mode(4);
+        assert.strictEqual(eng.targetLook, 'ID8M');
+        assert.strictEqual(eng.state, 'off');
+        feed();
+        eng.setPower(true);
+        assert.strictEqual(hu.settings.get('appOff'), false);
+        await H.waitFor(() => eng.state === 'on', 3000, 'comfort');
+        const socket = eng.cr;
+        sig('de.bmw.infotainment.checkcontrol.CheckControlMaster', 'basicList', []);
+        await H.sleep(1800);
+        let start = Date.now();
+        mode(7);
+        assert.strictEqual(eng.model.mode, 'ID8');
+        assert.strictEqual(eng.model.morphT, 1);
+        assert.ok(eng.cr === socket, eng.reason + log.lines.slice(-5).join('|'));
+        console.log('Comfort to Eco model update ms', Date.now() - start);
+        mode(255);
+        assert.strictEqual(eng.targetLook, 'ID8');
+        start = Date.now();
+        mode(1);
+        assert.strictEqual(eng.cr, null);
+        assert.ok(eng.track.panelActive);
+        const out = eng.track.out;
+        mode(2);
+        assert.strictEqual(eng.track.out, out);
+        for (let n = 0; n < 300 && !eng.track.decision.show && eng.owner === 'mtrack'; n++) await H.sleep(10);
+        console.log('Eco to M Track Show request ms', Date.now() - start);
+        assert.ok(eng.track.decision.show, JSON.stringify(eng.track.decision) + log.lines.filter(x => /cluster-render:|FAIL-SAFE/.test(x)).slice(0, 10).join(' | '));
+        hu.settings.set('bcPage_range', false);
+        hu.settings.set('mtWidgets', { order: ['performance', 'range', 'temps', 'trip'], start: 'performance', remember: true });
+        assert.strictEqual(eng.track.pages.current(), 'performance');
+        eng.track.simulateBc();
+        assert.strictEqual(eng.track.pages.current(), 'temps');
+        assert.strictEqual(hu.settings.get('mtWidgets').last, 'temps');
+        start = Date.now();
+        mode(4);
+        assert.strictEqual(eng.track.out, null);
+        await H.waitFor(() => eng.state === 'on', 3000, 'return to Comfort');
+        console.log('M Track to Comfort scene submission ms', Date.now() - start);
+        assert.strictEqual(eng.model.startup.on, false);
+        mode(1);
+        assert.strictEqual(eng.track.pages.current(), 'temps');
+        hu.settings.set('mtWidgets', { start: 'trip', remember: false });
+        eng.track.simulateBc();
+        assert.strictEqual(eng.track.pages.current(), 'dist');
+        mode(4); mode(1);
+        assert.strictEqual(eng.track.pages.current(), 'trip');
+        mode(4);
+        hu.settings.set('modeComfort', 'factory');
+        assert.strictEqual(eng.owner, 'factory');
+        assert.strictEqual(eng.cr, null);
+        mode(1); mode(7); mode(1); eng.hide(); mode(4);
+        await H.sleep(100);
+        assert.strictEqual(eng.state, 'off');
+        assert.strictEqual(eng.track.out, null);
+        assert.strictEqual(eng.cr, null);
+    } finally { clearInterval(keep); }
     eng.stop();
     await mock.stop();
     delete process.env.NSK_BENCH; delete process.env.NSK_BENCH_SOCKET;
@@ -186,7 +260,7 @@ test('Cluster Theme units preserve the source and handle both MPG standards', ()
     }
 });
 
-test('M Track Custom starts alone with its own page and shared settings', async () => {
+test('M Track Custom shares the controller and starts hidden with its own page', async () => {
     const { headUnit } = require(path.join(H.ROOT, 'kit/tools/hu-stub.js'));
     const dataDir = fs.mkdtempSync(path.join(tmp, 'track-')), log = H.makeLog();
     let frame;
@@ -197,14 +271,117 @@ test('M Track Custom starts alone with its own page and shared settings', async 
     hu.settings.set('pressureUnit', 'psi');
     hu.start();
     await H.sleep(700);
-    assert.ok(hu.ctx.background && hu.ctx.background.pages, log.lines.join(' | '));
+    assert.ok(hu.ctx.background && hu.ctx.background.track.pages, log.lines.join(' | '));
     const eng = hu.ctx.background;
     try {
-        assert.strictEqual(eng.get('pressureUnit'), 'psi');
-        assert.strictEqual(eng.get('enabled'), false);
+        const lib = n => require(path.join(stage, 'source/javascript', n));
+        const page = new (lib('mt_page').Page)(hu.ctx, eng.track);
+        const { Recorder } = lib('kit/record');
+        const common = new Recorder(1600, 520);
+        page.goTab('common');
+        page.draw(common, eng.track.status());
+        const keys = common.targets.map(t => t.key);
+        assert.ok(keys.includes('set:pressureUnit') && keys.includes('set:consumptionUnit'));
+        const litres = hu.settings.get('tankLitres');
+        common.targets.find(t => t.key === 'btn:tankMore').run();
+        assert.strictEqual(hu.settings.get('tankLitres'), litres + 1);
+        for (const tab of ['look', 'rpm', 'shift', 'bc', 'diag']) {
+            page.goTab(tab);
+            const cv = new Recorder(1600, 520);
+            page.draw(cv, eng.track.status());
+            assert.ok(!cv.targets.some(t => keys.includes(t.key)), tab);
+        }
+        assert.strictEqual(eng.track.get('pressureUnit'), 'psi');
+        assert.strictEqual(eng.targetLook, 'mtrack');
+        assert.strictEqual(eng.track.panelActive, false);
+        assert.strictEqual(eng.track.out, null);
         assert.ok(frame, log.lines.join(' | '));
         assert.ok(!log.has(/^E /), log.lines.join(' | '));
     } finally { eng.stop(false); }
+});
+
+test('gallery: original defaults, assignments, disable, back and overflow', () => {
+    const { Gallery, rows, themes } = require(path.join(stage, 'source/javascript/gallery.js'));
+    const { Recorder, setImage } = require(path.join(stage, 'source/javascript/kit/record.js'));
+    const data = {};
+    H.APP.settings.forEach(s => { data[s.key] = s.default; });
+    assert.ok(rows.every(r => data[r[0]] === 'factory'));
+    data.clusterFamily = 'classic';
+    let on = false, tab = null;
+    const page = new Gallery({ get: k => data[k], set: (k, v) => { data[k] = v; } }, () => {},
+        id => { tab = id; }, { on: () => on, set: value => { on = value; } });
+    function hit(key) {
+        const cv = new Recorder(1600, 520);
+        page.draw(cv, setImage, 'Display off');
+        const btn = cv.targets.find(t => t.key === key);
+        assert.ok(btn, key);
+        btn.run();
+    }
+    hit('power');
+    assert.strictEqual(on, true);
+    hit('power');
+    assert.strictEqual(on, false);
+    hit('look:mtrack');
+    hit('apply:modeSport');
+    hit('apply:modeSportPlus');
+    assert.strictEqual(data.clusterFamily, 'auto');
+    hit('back');
+    hit('overview');
+    hit('disable:modeSport');
+    assert.strictEqual(data.modeSport, 'factory');
+    assert.strictEqual(data.modeSportPlus, 'mtrack');
+    assert.strictEqual(on, false);
+    hit('overviewBack');
+    hit('look:ID8');
+    hit('apply:modeSport');
+    assert.strictEqual(data.modeSport, 'ID8');
+    hit('off:modeSport');
+    assert.strictEqual(data.modeSport, 'factory');
+    assert.strictEqual(data.modeSportPlus, 'mtrack');
+    hit('back');
+    hit('look:mtrack');
+    hit('trackSettings');
+    hit('more');
+    assert.strictEqual(tab, 'preview');
+    const tabs = require(path.join(stage, 'source/javascript/mt_page.js')).TABS;
+    assert.ok(!tabs.some(t => t[0] === 'about' || t[0] === 'home'));
+    hit('toggle:dist');
+    hit('up:performance');
+    hit('default:performance');
+    hit('remember');
+    assert.strictEqual(data.bcPage_dist, false);
+    assert.strictEqual(data.mtWidgets.start, 'performance');
+    assert.strictEqual(data.mtWidgets.order[4], 'performance');
+    assert.strictEqual(data.mtWidgets.remember, false);
+    hit('modes');
+    hit('back');
+    for (const t of themes.filter(t => t.id !== 'mtrack')) {
+        hit('look:' + t.id);
+        hit('widgets');
+        hit('default:cons');
+        hit('toggle:media');
+        hit('up:cons');
+        hit('remember');
+        hit('modes');
+        hit('back');
+    }
+    assert.strictEqual(Object.keys(data.bcWidgets).length, 7);
+    hit('look:ID8M');
+    hit('widgets');
+    hit('toggle:media');
+    hit('down:cons');
+    assert.deepStrictEqual(data.bcWidgets.id8m.off, []);
+    assert.deepStrictEqual(data.bcWidgets.amber.off, ['media']);
+    assert.strictEqual(data.bcWidgets.amber.remember, false);
+    assert.strictEqual(data.bcWidgets.amber.start, 'cons');
+    hit('modes');
+    hit('back');
+    themes.push(Object.assign({}, themes[0], { id: 'future' }));
+    try {
+        hit('next');
+        hit('look:future');
+        assert.strictEqual(page.selected.id, 'future');
+    } finally { themes.pop(); }
 });
 
 run('build.test.js').then((n) => {

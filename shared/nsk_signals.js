@@ -482,7 +482,10 @@ class Signals {
             statusFESVehicleDynamicSwitchHMI: (v) => {
                 const m = v && v.actualValueModeDrivingExperience;
                 this._once('drive ' + m, 'drive mode value: ' + JSON.stringify(m));
-                if (m !== undefined && m !== null) this._put('driveMode', m);
+                if (m !== undefined && m !== null) {
+                    this._put('driveMode', m);
+                    if (this.onDriveMode) this.onDriveMode(m);
+                }
             },
             statusSwitchDriveDynamicSport2: (v) => {
                 const r = v && v.displayBoostPressure;

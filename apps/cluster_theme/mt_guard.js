@@ -68,6 +68,13 @@ function blocker(s, now) {
     if (s.link === 'unsupported' || s.link === 'down') return 'renderer';
     if (s.link !== 'ready') return 'starting';
     if (s.layerError) return 'layerError';
+    return vehicleBlocker(s, now);
+}
+
+// Vehicle checks can run before a panel is requested. The renderer checks
+// above are still mandatory on every frame, including the first live one.
+function vehicleBlocker(s, now) {
+    const T = C.TIMING;
     if (s.restore) return 'restore';
     if (s.demo && s.moving) return 'demoMoving';
     if (s.ccActive) return 'cc';
@@ -155,4 +162,4 @@ function createErrorGuard(o) {
     };
 }
 
-module.exports = { REASONS, CLOSE, blocker, Supervisor, createErrorGuard };
+module.exports = { REASONS, CLOSE, blocker, vehicleBlocker, Supervisor, createErrorGuard };

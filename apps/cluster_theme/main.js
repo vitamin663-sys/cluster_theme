@@ -15,7 +15,7 @@
  * the status in the last place of the grid. Where taps do not reach the page (the HMI's own PNG page) the Mode button goes round them.
  */
 const mgu = require('./kit/mgu');
-const NskEngine = require('./nsk_engine');
+const Cluster = require('./track');
 const { LogBook } = require('./nsk_logbook');
 const LogQR = require('./nsk_logqr');
 const Picker = require('./nsk_picker');
@@ -33,7 +33,7 @@ function bookFor(c) {
 function startEngine(ctx) {
     try {
         ctx.log = bookFor(ctx).wrap(ctx.log);
-        const e = new NskEngine(ctx);
+        const e = new Cluster(ctx);
         e.start();
         process.on('exit', (code) => { try { e.stop(code === 0); } catch (x) { /* exiting */ } });
         return e;
@@ -43,13 +43,7 @@ function startEngine(ctx) {
     }
 }
 
-// Latch the family once so only one renderer watches the vehicle and owns the panel.
-let active;
-function family(ctx) {
-    if (!active) active = ctx.settings.get('clusterFamily') === 'track' ? require('./track') : classic;
-    return active;
-}
-const classic = {
+mgu.run({
     // the platform starts the app at boot ("autostart"): the engine is made and reads signals, it draws NOTHING until Show (0.17.0: or, with
     // the user's setting autoShow, until the car is ready)
     background(bg) { return startEngine(bg); },
@@ -58,19 +52,37 @@ const classic = {
         const eng = ctx.background || startEngine(ctx);         // (wraps ctx.log)
         if (ctx.background) ctx.log = lb.wrap(ctx.log);
         let note = '';
+        const trackPage = eng && new (require('./mt_page').Page)(ctx, eng.track);
+        const trackSelected = () => eng && eng.targetLook === 'mtrack';
+        let trackSettings = false;
+        const kick = () => { if (loop && loop.kick) loop.kick(); };
+        const setPower = on => {
+            logPage = 0;
+            const result = eng && eng.setPower(on);
+            note = result && result.ok ? '' : result ? result.msg : 'Engine unavailable';
+            kick();
+        };
+        const gallery = new (require('./gallery').Gallery)(ctx.settings, kick, trackPage && ((tab) => {
+            trackSettings = true;
+            trackPage.goTab(tab);
+        }), eng && { on: () => eng.powerOn(), set: setPower });
+        if (trackPage) {
+            trackPage.backToThemes = () => { trackSettings = false; kick(); };
+        }
         // the Log view: 0 = the status page; 1 = the key lines (0.9.9); n > 1 = screen n - 1 of the log as QR codes (read once when the view
         // opens, newest first)
         let logPage = 0, exp = null, keys = null, codes = {};
         let pickerFailed = false;
         const screens = () => (exp ? LogQR.screens(exp) : 0);
-        ctx.ui.onClick('BTN_SHOW', () => { logPage = 0; note = eng ? eng.show().msg : 'The engine did not start (see the log)'; });
-        ctx.ui.onClick('BTN_HIDE', () => { if (eng) eng.hide(); logPage = 0; note = ''; });
+        ctx.ui.onClick('BTN_SHOW', () => setPower(true));
+        ctx.ui.onClick('BTN_HIDE', () => setPower(false));
         // the Mode button goes round the looks (Picker.CYCLE) where taps do not reach the page; where the kit runs the screen the
         // picker's pictures do its job, so it is left out of the bar there
-        ctx.ui.onClick('BTN_MODE', () => { logPage = 0; ctx.log.info('look by the Mode button: ' + Picker.next(ctx.settings)); });
-        if (ctx.hideButton) ctx.hideButton('BTN_MODE');
-        const choose = (id) => { logPage = 0; if (Picker.choose(ctx.settings, id)) ctx.log.info('look picked on the page: ' + id); };
+        ctx.ui.onClick('BTN_MODE', () => { logPage = 0; if (trackSelected()) return eng.track.simulateBc(); ctx.log.info('look by the Mode button: ' + Picker.next(ctx.settings)); });
+        // The Mode button also cycles the M Track BC pages.
         ctx.ui.onClick('BTN_LOG', () => {
+            if (trackSettings && trackPage.tab === 'common') return trackPage.backToThemes();
+            if (trackSettings) return trackPage.goTab('diag');
             if (logPage === 0) {
                 // a snapshot first, so the newest line says how things are now
                 // 0.9.8: with the version, which the car's log of Dec 7 2026 did not say
@@ -99,7 +111,8 @@ const classic = {
         // 2 frames a second where the HMI shows the page as a PNG (0.9.13: with the looks' pictures a frame is about 2.5 times the work of the
         // words alone, 17 against 7 ms on a PC, so the page costs about what it did at 4); where the renderer shows the page the loop goes at
         // its pace (recording a frame: about 0.1 ms on a PC)
-        ctx.loop('MAIN', 2, () => {
+        var loop = ctx.loop('MAIN', 4, () => {
+            if (trackSettings) { logPage = 0; return trackPage.render(); }
             const cv = ctx.canvas(W, H);
             cv.clear('#05070b');
             if (logPage > 0) {
@@ -114,7 +127,13 @@ const classic = {
             }
             // the look picker and the status (0.9.13); should it fail, the status in words (logged once)
             try {
-                Picker.draw(cv, Picker.state(eng, ctx.settings, note), { choose, setImage });
+                const status = !eng ? 'Engine unavailable' : eng.state === 'failed' ? eng.reason :
+                    eng.state === 'connecting' ? 'Connecting...' :
+                    eng.state === 'on' ? (eng.owner === 'factory' ? 'BMW original  /  No custom theme assigned to this mode' :
+                        eng.owner === 'mtrack' ? 'M Track Custom' : eng.model.mode) :
+                    note || (eng.powerOn() ? 'Waiting for drive-ready' : ctx.settings.get('appOff') ?
+                        'BMW original  /  Automatic display paused' : '');
+                gallery.draw(cv, setImage, status);
             } catch (e) {
                 if (!pickerFailed) { pickerFailed = true; ctx.log.warn('look picker failed: ' + (e && e.stack || e)); }
                 cv.clear('#05070b');
@@ -123,9 +142,6 @@ const classic = {
             }
             return ctx.ui.image('MAIN_GFX', cv);
         });
+        if (trackPage) trackPage.loop = loop;
     },
-};
-mgu.run({
-    background(ctx) { return family(ctx).background(ctx); },
-    start(ctx) { return family(ctx).start(ctx); }
 });

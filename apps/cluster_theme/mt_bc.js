@@ -69,11 +69,22 @@ const PAGES = {
 // The drive overview has four live rows instead of the two BC readouts.
 const PAGE_ORDER = ['setup', 'trip', 'range', 'dist', 'temps', 'performance'];
 
+function trackProfile(get) {
+    const raw = get('mtWidgets') || {};
+    const off = PAGE_ORDER.filter(id => get('bcPage_' + id) === false);
+    const profile = require('./nsk_model').widgetProfile('mtrack', Object.assign({}, raw, { off }), PAGE_ORDER);
+    // Older settings can have every page disabled (static right panel).
+    if (off.length === PAGE_ORDER.length) {
+        profile.enabled = [];
+        profile.start = profile.last = null;
+    }
+    return profile;
+}
+
 class BcPages {
     constructor() { this.list = PAGE_ORDER.slice(); this.i = 0; }
-    set(ids) {
-        const cur = this.current();
-        this.list = PAGE_ORDER.filter((p) => ids.indexOf(p) >= 0);
+    set(ids, cur = this.current()) {
+        this.list = ids.filter((p, i) => PAGE_ORDER.includes(p) && ids.indexOf(p) === i);
         const j = this.list.indexOf(cur);
         this.i = j >= 0 ? j : 0;
     }
@@ -93,4 +104,4 @@ class Peek {
     left(now) { return this.active(now) ? this.until - now : 0; }
 }
 
-module.exports = { BcButton, BcPages, Peek, PAGES, PAGE_ORDER };
+module.exports = { trackProfile, BcButton, BcPages, Peek, PAGES, PAGE_ORDER };

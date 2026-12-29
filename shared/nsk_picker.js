@@ -62,7 +62,7 @@ function statusCard() { const c = cell(LOOKS.length), e = cell(ROWS * COLS - 1);
 
 /** The look chosen in the settings: AUTO, or the manual look (a saved look that went is M, as the model shows it). */
 function current(settings) {
-    if (settings.get('modeSource') !== 'manual') return 'AUTO';
+    if (settings.get('clusterFamily') === 'auto' || settings.get('modeSource') !== 'manual') return 'AUTO';
     const m = String(settings.get('manualMode'));
     return NAMES[m] && m !== 'AUTO' ? m : 'M';
 }
@@ -70,8 +70,11 @@ function current(settings) {
 /** Choose look id: AUTO follows the car; any other is the manual choice. As the Mode button: the manual look first, then the source. */
 function choose(settings, id) {
     if (!NAMES[id]) return false;
-    if (id === 'AUTO') settings.set('modeSource', 'auto');
-    else { settings.set('manualMode', id); settings.set('modeSource', 'manual'); }
+    if (id === 'AUTO') {
+        settings.set('modeSource', 'auto');
+        if (settings.get('clusterFamily')) settings.set('clusterFamily', 'auto');
+    }
+    else { settings.set('manualMode', id); settings.set('modeSource', 'manual'); if (settings.get('clusterFamily')) settings.set('clusterFamily', 'classic'); }
     return true;
 }
 
@@ -89,7 +92,7 @@ function state(eng, settings, note) {
     const failed = !!eng && eng.state === 'failed';
     const sel = current(settings);
     let pick = null, autoPick = null;
-    try { if (eng) pick = eng.model.chosenMode(); } catch (e) { pick = null; }
+    try { if (eng) pick = eng.targetLook === 'factory' ? 'factory' : eng.model.chosenMode(); } catch (e) { pick = null; }
     // what AUTO shows now: the model's own choice while AUTO is chosen; else what the car's drive mode would pick (null: not known),
     // M where the service has no text layers (as chosenMode)
     if (sel === 'AUTO') autoPick = pick;
@@ -100,7 +103,7 @@ function state(eng, settings, note) {
         } catch (e) { autoPick = null; }
     }
     const word = !eng ? 'NOT RUNNING' : on ? 'SHOWING' : eng.state === 'connecting' ? 'CONNECTING' : failed ? 'OFF (fail-safe)' : 'OFF';
-    const name = (m) => NAMES[m] || String(m);
+    const name = (m) => m === 'factory' ? 'BMW original' : NAMES[m] || String(m);
     // (no arrow: the kit's fonts have none to draw)
     let choice = sel === 'AUTO' ? 'AUTO' + (pick ? ': now ' + name(pick) : '') + ' · follows the car' : name(sel) + ' · my choice';
     // a look that needs the text layers shows M without them (the model's chosenMode): say so

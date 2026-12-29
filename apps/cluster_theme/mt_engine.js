@@ -23,7 +23,7 @@ const M = require('./mt_modes');
 const V = require('./mt_view');
 const Gd = require('./mt_guard');
 const Slots = require('./mt_slots');
-const { BcButton, BcPages, Peek, PAGE_ORDER } = require('./mt_bc');
+const { BcButton, BcPages, Peek, trackProfile } = require('./mt_bc');
 const { Telemetry } = require('./mt_telemetry');
 const { Glide, Lead, Pace, SignPop } = require('./mt_smooth');
 const { Frost } = require('./mt_frost');
@@ -147,7 +147,7 @@ class Engine extends EventEmitter {
         this.stopped = false;
         this.started = this.now();
         this.ccSubAt = undefined;
-        this.pages.set(this._pageList());
+        this._enterPages();
         this.sig = new Signals({ source: this.source, log: this.log, guard: this.guard.guard, now: this.now, onSignal: (i, f, v, polled) => this._signal(i, f, v, polled) });
         this.sig.start().catch((e) => this.log.error('signals: ' + e));
         this._probeSetup();
@@ -272,6 +272,7 @@ class Engine extends EventEmitter {
      */
     _nextMs() {
         const t = this.mono();
+        if (this.panelActive && this.decision.reason === 'starting') return T.tickMs;
         if (!(this.decision.show || this.decision.reason === 'hold' || this.demo || this.test)) { this.due = null; return T.idleMs; }
         const f = this._frameMs();
         this.due = this.due === null || t - this.due > f ? t + f : this.due + f;
@@ -410,13 +411,13 @@ class Engine extends EventEmitter {
             case 'IndicatorSteeringColumn': {
                 const raw = D.stalk(v);
                 t.set('stalk', raw);
-                if (this.bc.feedStalk(raw, now)) this._bcClick();
+                if (this.bc.feedStalk(raw, now) && this.panelActive !== false) this._bcClick();
                 break;
             }
             case 'statusKombiSelection': {
                 const id = D.bcSelection(v);
                 t.set('bcSel', id);
-                if (this.bc.feedSelection(id, now)) this._bcClick();
+                if (this.bc.feedSelection(id, now) && this.panelActive !== false) this._bcClick();
                 break;
             }
             // The list's entries are { ccmId, activeState }: an id is active from AKTIV until INAKTIV (as BMW's own
@@ -669,15 +670,22 @@ class Engine extends EventEmitter {
             this.peek.press(now, Math.max(3, Math.min(60, Number(this.get('bcPeekSec')) || 10)) * 1000);
             this.log.info('BC button: BMW display for ' + Math.round(this.peek.left(now) / 1000) + ' s');
         } else if (mode === 'mtrack') {
-            this.log.info('BC button: page ' + this.pages.next());
+            const page = this.pages.next();
+            const p = this.get('mtWidgets') || {};
+            if (page && p.remember !== false && p.last !== page)
+                this.settings.set('mtWidgets', Object.assign({}, p, { last: page }));
+            this.log.info('BC button: page ' + page);
         }
     }
 
-    _pageList() { return PAGE_ORDER.filter((p) => this.get('bcPage_' + p) !== false); }
+    _enterPages() {
+        const p = trackProfile(this.get);
+        this.pages.set(p.enabled, p.remember ? p.last : p.start);
+    }
 
     _setting(key) {
         if (this.stopped) return;
-        if (/^bcPage_/.test(key)) this.pages.set(this._pageList());
+        if (key === 'mtWidgets' || /^bcPage_/.test(key)) this._enterPages();
         if (key === 'bcMode') this.peek.cancel();
         if (key === 'revFeel') this.glide.feel(this.get('revFeel'));
         if (key === 'enabled' && this.get('enabled') !== false) { this.guard.reset(); }
@@ -701,7 +709,7 @@ class Engine extends EventEmitter {
             if (this.lastMode !== undefined && this.restoreOn) { this.restoreOn = false; this.log.info('drive mode changed: BMW display restore ends'); }
             this.lastMode = mode;
         }
-        const th = M.themeFor(mode, get);
+        const th = this.panelActive !== undefined ? { theme: 'mtrack', why: 'fixed' } : M.themeFor(mode, get);
         const ccRule = get('ccGuard') === 'active' ? 'active' : 'new';
         const ccRecent = num(this.ccNewAt) && now - this.ccNewAt >= 0 && now - this.ccNewAt < T.ccHoldMs;
         const ccActive = ccRecent || (ccRule === 'active' && num(t.get('ccCount')) && t.get('ccCount') > 0);
@@ -721,7 +729,7 @@ class Engine extends EventEmitter {
         if (this.demo && (!parked || now - this.demo.start > T.demoMaxMs)) this.stopDemo(parked ? 'finished' : 'the car moved');
         if (this.test && !parked) { this.test = false; this.log.warn('test pattern stopped: the car moved'); }
         return {
-            enabled: get('enabled') !== false,
+            enabled: this.panelActive === true || get('enabled') !== false,
             killed: this.killed,
             tripped: this.guard.tripped(),
             link: o.link === 'off' ? 'connecting' : o.link,
@@ -829,8 +837,50 @@ class Engine extends EventEmitter {
     }
     _coldOpts() { return { enabled: this.get('coldEngine') !== false, limit: this.get('coldLimit'), fullC: this.get('coldWarmC') }; }
 
+    // Only the cluster coordinator may grant the panel. Preserve signal history while inactive.
+    setPanel(active) {
+        if (this.stopped || this.panelActive === active) return;
+        this.panelActive = active;
+        if (active) this._enterPages();
+        else this.peek.cancel();
+        if (!active) {
+            this.demo = null;
+            this.test = false;
+            this.decision = { show: false, reason: 'off', close: true };
+            this.sup.decide({ enabled: false }, this.now());
+            if (this.out) this.out.stop();
+            this.out = null;
+            this.shownAt = null;
+            return;
+        }
+        const now = this.now();
+        this.warmEntry = num(this.stableAt) && now - this.stableAt >= T.showHoldMs &&
+            now >= this.warmAt && now - this.warmAt < T.idleMs * 2;
+        this.stableAt = null;
+        this.restoreOn = false;
+        this.tickAt = this.loopAt = null;
+        this._checkKill();
+        this._tick();
+        this._schedule(0);
+    }
+
     _tick() {
         const now = this.now();
+        if (this.panelActive === false) {
+            // Observe the normal stability interval while another look owns the
+            // panel. Never count time hidden by the user or missing telemetry.
+            if (this.sig && this.warmWanted && this.warmWanted()) {
+                this._pollMoving(now);
+                const state = this._state(now);
+                if (state.killed || state.tripped || Gd.vehicleBlocker(state, now)) {
+                    this.stableAt = null;
+                } else if (!num(this.stableAt) || now < this.stableAt || now - this.warmAt > T.idleMs * 2) {
+                    this.stableAt = now;
+                }
+                this.warmAt = now;
+            } else this.stableAt = null;
+            return;
+        }
         this.ticks++;
         // keep speed and rpm fresh: the car notifies only on change
         if (this.sig) {
@@ -852,6 +902,11 @@ class Engine extends EventEmitter {
             }
         }
         const s = this._state(now);
+        if (this.warmEntry) {
+            const reason = Gd.blocker(s, now);
+            if (!reason) this.sup.ready(now);
+            if (reason !== 'starting' || Gd.vehicleBlocker(s, now) || now - this.warmAt > T.showHoldMs) this.warmEntry = false;
+        }
         const was = this.decision.show, d = this.decision = this.sup.decide(s, now);
         this._noteShown(was, d, now);
         this._frost(now);
@@ -864,6 +919,15 @@ class Engine extends EventEmitter {
             if (this.out.on) {
                 this.out.on('slots', this.guard.guard('slots', () => this._gotSlots()));
                 this.out.on('note', (text) => this._noteSlots(text));
+            }
+            if (this.out.on && this.panelActive) {
+                const current = this.out;
+                current.on('change', () => {
+                    if (this.out === current && this.panelActive && !this.stopped) {
+                        this.tickAt = null;
+                        this._schedule(0);
+                    }
+                });
             }
             this.out.start();
         }

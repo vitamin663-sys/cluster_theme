@@ -1,7 +1,7 @@
 'use strict';
 /**
- * mt_page.js - M Track's centre-screen app: Home, Preview, Appearance, RPM, Shift lights, BC widgets, Driving
- * modes, Diagnostics, About. Drawn on the MGU App Kit's canvas screen (1600 x 520 logical px). With the kit's
+ * mt_page.js - M Track's centre-screen app: Preview, Appearance, RPM, Shift lights, BC layout,
+ * Diagnostics and a return to the BC widget editor. Drawn on the MGU App Kit's canvas screen (1600 x 520 logical px). With the kit's
  * GPU renderer every element registered with cv.target() takes a tap on the touchscreen and the iDrive
  * controller's turn and press, in drawing order (the rail first, then the page). Without it the same picture
  * goes to the HMI as an image and the kit's own settings list (the bar's "All settings") does the rest.
@@ -41,32 +41,33 @@ function buildLines(t, width) {
 
 const W = 1600, H = 520;
 const COL = {
-    bg: '#050507', top: '#0e0c0a', text: '#eef0f4', dim: '#8d929c', faint: '#5c616b', line: '#ffffff14',
-    card0: '#14161b', card1: '#0c0d11', edge: '#23262e', accent: '#f0a024', accentHi: '#ffc56b', red: '#ff3b30', green: '#4cd38a',
-    pill: '#1d2027', pillOn: '#3a2a10',
+    bg: '#080e17', top: '#0a1422', text: '#eef0f4', dim: '#8d929c', faint: '#5c616b', line: '#ffffff14',
+    card0: '#14161b', card1: '#0c0d11', edge: '#23262e', accent: '#338cd6', accentHi: '#67c7ff', red: '#ff3b30', green: '#4cd38a',
+    pill: '#1d2027', pillOn: '#123454',
 };
 const RAIL = { x: 16, y: 52, w: 244, h: 44, gap: 4 };
 const CX = 284, CR = 1584;
 /** Characters a line of the Car signals lists has room for (14 px, in capitals too). */
 const CH = 180;
 const TABS = [
-    ['home', 'Home'], ['preview', 'Theme preview'], ['look', 'Appearance'], ['rpm', 'RPM'], ['shift', 'Shift lights'],
-    ['bc', 'BC widgets'], ['modes', 'Driving modes'], ['diag', 'Diagnostics'], ['about', 'About'],
+    ['preview', 'Theme preview'], ['look', 'Appearance'], ['rpm', 'RPM'], ['shift', 'Shift lights'],
+    ['bc', 'BC layout'], ['modes', '< BC widgets'], ['diag', 'Diagnostics'],
 ];
-const LOOK_KEYS = ['palette', 'brightness', 'nightDim', 'nightLevel', 'blackLevel', 'revFill', 'frameRate', 'revFeel', 'scaleLabels', 'modeTag', 'speed2', 'speedCal', 'strip', 'gearWindowX', 'carBadge', 'badgeWindowX', 'badgeWindowY', 'carHold', 'carSign', 'limSymbol', 'accLook', 'carLim', 'clock24', 'tankLitres'];
-const RPM_KEYS = ['engineProfile', 'rpmMax', 'redline', 'warnBand', 'coldEngine', 'coldLimit', 'coldWarmC'];
-const SHIFT_KEYS = ['shiftLights', 'shiftStart', 'shiftPoint', 'shiftFlash', 'gearFlash', 'shiftStyle', 'shiftLead'];
-const BC_KEYS = ['bcMode', 'bcPeekSec', 'bcPage_setup', 'bcPage_trip', 'consumptionUnit', 'bcPage_range', 'bcPage_dist', 'bcPage_temps', 'bcPage_performance', 'leftBlock', 'pressureUnit', 'leftTop', 'leftBottom', 'rightTop', 'rightBottom'];
-const MODE_KEYS = ['followMode', 'modeEcoPro', 'modeComfort', 'modeComfortPlus', 'modeSport', 'modeSportInd', 'modeSportPlus', 'modeAdaptive', 'modeFallback', 'fixedTheme'];
-const SAFETY_KEYS = ['enabled', 'autoStart', 'ccGuard', 'doorView', 'doorSec', 'coldSec', 'speedTimeout', 'watchdog', 'preload'];
+const COMMON_KEYS = ['autoShow', 'brightness', 'nightDim', 'nightLevel', 'speedCal', 'pressureUnit', 'consumptionUnit', 'tankLitres', 'rpmMax', 'redline', 'coldEngine', 'shiftLights', 'shiftStart', 'shiftPoint', 'shiftFlash'];
+const LOOK_KEYS = ['palette', 'blackLevel', 'revFill', 'frameRate', 'revFeel', 'scaleLabels', 'modeTag', 'speed2', 'strip', 'gearWindowX', 'carBadge', 'badgeWindowX', 'badgeWindowY', 'carHold', 'carSign', 'limSymbol', 'accLook', 'carLim', 'clock24'];
+const RPM_KEYS = ['engineProfile', 'warnBand', 'coldLimit', 'coldWarmC'];
+const SHIFT_KEYS = ['gearFlash', 'shiftStyle', 'shiftLead'];
+const BC_KEYS = ['bcMode', 'bcPeekSec', 'leftBlock', 'leftTop', 'leftBottom', 'rightTop', 'rightBottom'];
+const MODE_KEYS = ['clusterFamily', 'modeEcoPro', 'modeComfort', 'modeComfortPlus', 'modeSport', 'modeSportInd', 'modeSportPlus', 'modeAdaptive', 'modeFallback'];
+const SAFETY_KEYS = ['ccGuard', 'doorView', 'doorSec', 'coldSec', 'speedTimeout', 'watchdog', 'preload'];
 
-// the kit's own chrome (header tabs, the settings list) in M Track's amber
+// the kit's own chrome (header tabs, the settings list) in the gallery colours
 Object.assign(themes.THEMES.m_tricolour, { sel: COL.accent, selText: '#ffffff', accent2: COL.accentHi, bg: COL.bg });
 
 class Page {
     constructor(ctx, eng) {
         this.ctx = ctx; this.eng = eng;
-        this.tab = 'home';
+        this.tab = 'preview';
         this.box = null;           // the sheet open over the page
         this.overlay = null;       // { mode, page, title, lines }: what it lists (Diagnostics > Car signals)
         this.note = '';
@@ -90,14 +91,12 @@ class Page {
         this.kick();
     }
     kick() { if (this.loop && this.loop.kick) this.loop.kick(); }
-    goTab(id) { if (TABS.some((t) => t[0] === id)) { this.closeBox(); this.tab = id; this.kick(); } }
+    goTab(id) { if (id === 'common' || TABS.some((t) => t[0] === id)) { this.closeBox(); this.tab = id; this.kick(); } }
     get(k) { return this.ctx.settings.get(k); }
     set(k, v) { this.ctx.settings.set(k, v); this.kick(); }
     flash(msg) { this.note = msg; this.noteAt = mono(); this.kick(); }
     item(k) { return this.ctx.settings.item ? this.ctx.settings.item(k) : null; }
     display(k) { return this.ctx.settings.display ? this.ctx.settings.display(k) : String(this.get(k)); }
-    /** The version in app.json (the kit hands the manifest over as ctx.spec). */
-    version() { return (this.ctx.spec && this.ctx.spec.version) || ''; }
 
     /* ---------------- drawing ---------------- */
     render() {
@@ -115,7 +114,14 @@ class Page {
     draw(cv, st, badges) {
         const bottom = G.pageBottom(cv);
         cv.clear(COL.bg);
-        cv.gradientRect(0, 0, W, bottom + 8, [[0, COL.top], [0.5, '#070708'], [1, COL.bg]]);
+        cv.gradientRect(0, 0, W, bottom + 8, [[0, COL.top], [0.5, '#080e17'], [1, COL.bg]]);
+        if (this.tab === 'common') {
+            this.button(cv, 32, 49, 165, 46, '< Themes', () => this.backToThemes(), 'themes');
+            cv.text('Common settings', 225, 82, 28, COL.text, { font: 'bold', literal: true });
+            cv.text('Shared across compatible themes', 1560, 80, 19, COL.accentHi, { align: 'right', literal: true });
+            this.rows(cv, COMMON_KEYS, 32, 104, 760, 2, bottom);
+            return;
+        }
         if (badges) G.frame(cv, this.ctx.theme(), [], -1, badges);
         this.rail(cv, bottom, st);
         const body = this[this.tab + 'Tab'];
@@ -198,25 +204,22 @@ class Page {
         TABS.forEach((tb, i) => {
             const x = RAIL.x, y = RAIL.y + i * (RAIL.h + RAIL.gap), w = RAIL.w, h = RAIL.h, sel = tb[0] === this.tab;
             if (sel) {
-                cv.card(x, y, w, h, 10, [[0, '#2a1f0e'], [1, '#15110b']]);
-                cv.strokeRoundRect(x, y, w, h, 10, 1, '#f0a02455');
+                cv.card(x, y, w, h, 10, [[0, '#173656'], [1, '#0c2035']]);
+                cv.strokeRoundRect(x, y, w, h, 10, 1, '#338cd655');
                 cv.roundRect(x, y + 10, 4, h - 20, 2, COL.accent);
             }
             cv.text(tb[1], x + 20, y + 29, 19, sel ? '#ffffff' : COL.text, { font: sel ? 'bold' : 'label', literal: true });
             const v = this.railValue(tb[0], st);
             if (v) cv.text(v, x + w - 14, y + 28, 14, sel ? COL.accentHi : COL.faint, { align: 'right', literal: true });
-            this.target(cv, x, y, w, h, () => { this.tab = tb[0]; this.kick(); }, 'tab:' + tb[0], 10);
+            this.target(cv, x, y, w, h, () => { if (tb[0] === 'modes' && this.backToThemes) return this.backToThemes(); this.tab = tb[0]; this.kick(); }, 'tab:' + tb[0], 10);
         });
     }
     railValue(id, st) {
         if (!st) return '';
-        if (id === 'home') return this.get('enabled') === false ? 'Off' : st.showing ? 'On' : 'Ready';
         if (id === 'rpm') return st.scale ? (st.scale.max / 1000) + 'k \u00b7 ' + (st.scale.profile === 'petrol' ? 'petrol' : 'diesel') : '';
         if (id === 'shift') return this.get('shiftLights') === false ? 'Off' : (st.scale ? st.scale.shiftPoint + '' : '');
         if (id === 'bc') return { mtrack: 'Panel', peek: 'Peek', off: 'Off' }[this.get('bcMode')] || '';
-        if (id === 'modes') return st.mode ? M.LABEL[st.mode] : 'no signal';
         if (id === 'diag') return st.errors ? st.errors + ' err' : (st.renderer && st.renderer.link === 'ready' ? 'OK' : '');
-        if (id === 'about') return this.version();
         return '';
     }
 
@@ -243,7 +246,7 @@ class Page {
         if (!it) return;
         h = h || 48;
         const base = y + Math.round(h / 2) + 6;
-        cv.roundRect(x, y, w, h, 10, '#ffffff06');
+        cv.roundRect(x, y, w, h, 10, '#141f30');
         let label = it.label;
         if (key === 'leftTop' || key === 'leftBottom') {
             const first = key === 'leftTop';
@@ -303,7 +306,7 @@ class Page {
             const places = opts.map((o, i) => {
                 const c = Math.floor(i / per), r = i % per;
                 const ox = x + 20 + c * 372, oy = y + 56 + r * rowH, sel = o[0] === cur;
-                cv.roundRect(ox, oy, 360, rowH - 6, 8, sel ? '#3a2a10' : '#ffffff08');
+                cv.roundRect(ox, oy, 360, rowH - 6, 8, sel ? '#123454' : '#ffffff08');
                 cv.text(String(o[1]), ox + 16, oy + 25, 16, sel ? COL.accentHi : COL.text, { literal: true });
                 if (sel) cv.circle(ox + 340, oy + 18, 6, COL.accent);
                 return { x: ox, y: oy, w: 360, h: rowH - 6, r: 8, act: this.g('choose', () => { this.set(key, o[0]); return 'close'; }) };
@@ -453,41 +456,6 @@ class Page {
     }
 
     /* ---------------- tabs ---------------- */
-    homeTab(cv, bottom, st) {
-        const eng = this.eng;
-        this.card(cv, CX, 52, 610, 222);
-        this.title(cv, CX + 24, 82, 'Instrument cluster');
-        const on = st && st.showing;
-        cv.text(on ? 'M Track is showing' : this.get('enabled') === false ? 'M Track is off' : 'BMW cluster', CX + 24, 130, 34, on ? '#ffffff' : COL.text, { font: 'bold', literal: true });
-        this.fit(cv, st ? st.reasonText : 'The engine did not start: see Diagnostics', CX + 24, 166, 562, 17, on ? COL.green : COL.dim);
-        // which layer and the service's own words, so a photo of this page says what to fix
-        if (st && st.reasonDetail) this.fit(cv, st.reasonDetail, CX + 24, 186, 562, 13, COL.accentHi);
-        const mode = st && st.mode ? M.LABEL[st.mode] : 'No driving mode from the car';
-        const th = st ? (st.theme === 'mtrack' ? 'M Track' : 'BMW cluster') : '';
-        cv.text(mode + (st && st.mode ? '  \u00b7  ' + th : ''), CX + 24, 204, 19, COL.accentHi, { font: 'bold', literal: true });
-        // (asked for BMW's display, then for the demo or the test pattern: that shows first)
-        if (st && st.restore) cv.text(st.demo || st.test ? 'BMW\'s display comes back after this' : 'BMW display restored until you resume or change the mode', CX + 24, 238, 15, COL.dim, { literal: true });
-        else cv.text('Each driving mode chooses its display (Driving modes)', CX + 24, 238, 15, COL.faint, { literal: true });
-        // the main actions
-        const by = 296, bh = 52;
-        const enabled = this.get('enabled') !== false;
-        this.button(cv, CX, by, 196, bh, enabled ? 'M Track ON' : 'M Track OFF', () => this.set('enabled', !enabled), 'enabled', enabled ? 'primary' : '');
-        if (st && st.restore) this.button(cv, CX + 208, by, 196, bh, 'Resume M Track', () => eng.resume(), 'display', 'primary');
-        else this.button(cv, CX + 208, by, 196, bh, 'BMW display now', () => eng && eng.restore(), 'display', '');
-        if (st && st.demo) this.button(cv, CX + 416, by, 194, bh, 'Stop demo', () => eng.stopDemo('stopped'), 'demo', 'warn');
-        else this.button(cv, CX + 416, by, 194, bh, 'Play demo', () => { const r = eng && eng.startDemo(); if (r) this.flash(r); }, 'demo', '');
-        cv.text(st && !st.parked ? 'The demo and the test pattern play only while parked' : 'Demo: about a minute of simulated diesel driving, marked DEMO', CX, by + 82, 15, COL.faint, { literal: true });
-        const sc = st && st.scale;
-        const auto = (this.get('engineProfile') || 'auto') === 'auto';
-        if (sc) cv.text((sc.profile === 'petrol' ? 'Petrol' : 'Diesel') + (auto && st.engine ? ' (from the car)' : auto ? '' : ' (set)') + ' \u00b7 scale ' + sc.max + ' \u00b7 redline ' + sc.redline + ' \u00b7 shift ' + sc.shiftPoint + ' rpm' + (st.cold ? ' \u00b7 cold limit ' + st.cold : ''), CX, by + 112, 15, COL.dim, { literal: true });
-        // live preview
-        const k = 0.34, px = CR - 1920 * k, py = 66;
-        if (eng) Pv.draw(cv, px, py, k, eng.previewModel());
-        this.title(cv, px, 58 + 720 * k + 34, 'Live preview');
-        cv.text('Values from the car' + (st && st.demo ? ' (demo)' : ''), px + 160, 58 + 720 * k + 34, 14, COL.faint, { literal: true });
-        this.target(cv, px, py, 1920 * k, 720 * k, () => { this.tab = 'preview'; this.kick(); }, 'home:preview', 10);
-    }
-
     previewTab(cv, bottom, st) {
         const eng = this.eng;
         const k = Math.min((CR - CX) / 1920, (bottom - 140) / 720), w = 1920 * k, x = CX + (CR - CX - w) / 2;
@@ -554,7 +522,7 @@ class Page {
         cv.text('Lights fill from the outside in; the flash is switched by the app (4 Hz).', x + 22, 290, 15, COL.faint, { literal: true });
     }
     bcTab(cv, bottom, st) {
-        this.title(cv, CX, 74, 'BC widgets');
+        this.title(cv, CX, 74, 'BC layout');
         this.rows(cv, BC_KEYS, CX, 88, (CR - CX - 16) / 2, 2, bottom - 70);
         const bc = st && st.bc;
         if (!bc) return;
@@ -612,7 +580,7 @@ class Page {
         this.button(cv, CX + 202, by, 200, 44, 'BMW display now', () => eng.restore(), 'drestore', '');
         this.button(cv, CX + 414, by, 190, 44, 'Watchdog test', () => { const m = eng.watchdogTest(); if (m) this.flash(m); }, 'dwd', '');
         this.button(cv, CX + 616, by, 170, 44, 'Car signals', () => this.carSignals(), 'dsig', '');
-        this.rows(cv, SAFETY_KEYS.slice(1), CX, by + 52, 396, 2, bottom);
+        this.rows(cv, SAFETY_KEYS, CX, by + 52, 396, 2, bottom);
     }
     /** The rev pointers' motion: frames sent, the longest wait between two, and how often the car gives a new rpm. */
     motionInfo(m) {
@@ -627,23 +595,7 @@ class Page {
         const touch = !!g.touch, knob = !!(g.info && g.info.controller);
         return 'GPU renderer \u00b7 touch ' + (touch ? 'on' : 'off') + ' \u00b7 iDrive knob on these pages: ' + (knob ? 'yes' : 'no (needs the Controller gate)');
     }
-    aboutTab(cv, bottom) {
-        this.title(cv, CX, 74, 'About');
-        cv.text('M Track Custom', CX, 124, 32, '#ffffff', { font: 'bold', literal: true });
-        cv.text('vitamin663-sys (Fork) / original by markwwd \u00b7 version ' + this.version(), CX + 290, 122, 16, COL.accentHi, { literal: true });
-        const lines = [
-            'A cluster theme for BMW iDrive 7 (MGU, KOMBI4) in the layout of the M cluster, drawn through cluster-render.',
-            'Read-only: M Track never writes to the car, codes nothing and changes no firmware.',
-            'BMW\'s warning lights stay above the theme; M Track steps aside for Check Control messages, warnings,',
-            'missing speed or rpm, renderer errors, and whenever you choose the BMW display.',
-            'Unofficial. Not made, approved or supported by BMW. Use at your own risk; set it up parked.',
-            '',
-            'Built on: MGU App Kit (MIT, cauliflowermossgrape/idrive7-apps) \u00b7 cluster-render client (MPL-2.0,',
-            'robertnisipeanu/idrive-apps) \u00b7 Saira and Saira Semi Condensed typefaces (SIL OFL 1.1). Research credits: README.',
-            'Remove: switch M Track off (BMW cluster at once), or remove the app in the MGU Store.',
-        ];
-        lines.forEach((l, i) => cv.text(l, CX, 166 + i * 28, 16, i === 4 ? COL.accentHi : COL.text, { literal: true }));
-    }
+
 }
 
 module.exports = { Page, TABS };

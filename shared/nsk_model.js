@@ -772,6 +772,19 @@ const PAGES = {
     pk: ['gauges', 'trip', 'media', 'cons'],                    // 0.18.0: POKER's cards between the dials (the tyres in its row, always shown)
 };
 const PAGE_GROUP = { id8: 'info', m: 'm', id8m: 'id8m', curve: 'curve', amber: 'amber', hz: 'hz', pk: 'pk' };
+// Normalize each theme independently. Missing pages from an older profile are appended.
+function widgetProfile(group, raw, allowed = PAGES[group]) {
+    const p = raw || {};
+    const order = [];
+    (Array.isArray(p.order) ? p.order : []).concat(allowed).forEach(id => {
+        if (allowed.indexOf(id) >= 0 && order.indexOf(id) < 0) order.push(id);
+    });
+    const enabled = order.filter(id => !Array.isArray(p.off) || p.off.indexOf(id) < 0);
+    if (!enabled.length) enabled.push(order[0]);
+    const start = enabled.indexOf(p.start) >= 0 ? p.start : enabled[0];
+    return { order, enabled, start, remember: p.remember !== false,
+        last: enabled.indexOf(p.last) >= 0 ? p.last : start };
+}
 const DOTS = { gap: 12, ms: 2600, fade: 400 };          // the page dots: px apart; shown this long after a press, then fading out
 /** The pages saved in the settings ('info:trip m:trip ...') -> { group: page }; anything unknown is the group's first page. */
 function parsePages(text) {
@@ -1174,7 +1187,7 @@ const X_AT = {
     id8: { drv: [960, 180], dcap: 18, wrm: [960, 425], wcap: 15,        // 0.9.0: over the speed; under it (Dec 6 2026: larger)
         rd: [ID8_GEAR[0], 382, 15] },                                     // 0.9.11: OFF / READY (bstL) under the gear (0.9.12: beside the speed)
     // ID8 SPORT (Dec 6 2026): the drive mode in its box at the bottom left, the line under the plate under the LIMIT chip, RPM x 1000 over the rev bar
-    id8m: { drv: IS.box, dcap: IS.dcap, dtone: 'ink', dset: 'it', dw: 290, wrm: [900, 632], rl: [1545, 104, 15] },      // (0.20.0: slanted)
+    id8m: { drv: IS.box, dcap: IS.dcap, dtone: 'ink', dset: 'it', dw: 232, wrm: [900, 632], rl: [1545, 104, 15] },      // (0.20.0: slanted)
     // CURVE (0.10.0): the drive mode in its box (slots() sizes the box to the name), the warm-up line under the gear, the rev counter's unit
     // (OFF / READY) left of the right scale's top numeral where the picture has "ePower %" (ul: its right end, middle, cap)
     curve: { drv: cvBox('').slice(0, 2), dcap: CV.dcap, dtone: 'zoneC', dw: CV_BAND - 14, wrm: CV.wrm, wcap: 13, uv: CV_RU, vset: 'lt',     // (uv, 0.17.0: bstV the route card's unit)
@@ -1535,7 +1548,7 @@ class NskModel {
         this.view = {};
         this.warm = new Warmup();
         this.warmState = { phase: 'none', text: '', tone: 'ink' };
-        this.pages = parsePages(this.cfg.bcPage);       // 0.9.4: each widget's page (the BC button), as saved
+        this._loadWidgets();       // 0.9.4: each widget's page (the BC button), as saved
         this.pageAge = 1e9;                             // ms since the last page change: the page dots show a moment after it
         this._pickMode(true);
     }
@@ -1547,11 +1560,34 @@ class NskModel {
     }
     _warmOn() { return this.cfg.warmup !== false; }
 
+    _loadWidgets() {
+        this.pages = parsePages(this.cfg.bcPage);
+        this.widgets = {};
+        Object.keys(PAGES).forEach(g => {
+            const raw = this.cfg.bcWidgets && this.cfg.bcWidgets[g];
+            const p = this.widgets[g] = widgetProfile(g, raw);
+            if (raw) this.pages[g] = p.remember ? p.last : p.start;
+        });
+    }
+    enterWidget(key) {
+        const g = PAGE_GROUP[key];
+        if (g && !this.widgets[g].remember) this.pages[g] = this.widgets[g].start;
+    }
     configure(config) {
+        const prev = this.cfg;
         const before = this.cfg.design, max = this.cfg.rpmMax;
         this.cfg = Object.assign({}, this.cfg, config || {});
         if (this.cfg.rpmMax !== max) [this.look, this.to, this.from].forEach((l) => { if (l) l._scale = null; });       // 0.19.1: M's and ID8 SPORT's numerals move with their scale's top
-        if (config && config.bcPage !== undefined && config.bcPage !== this.pagesText()) this.pages = parsePages(config.bcPage);
+        if (prev.bcWidgets !== this.cfg.bcWidgets || prev.bcPage !== this.cfg.bcPage) {
+            const pages = this.pages;
+            this._loadWidgets();
+            // Keep the current session's page when another theme's settings change.
+            Object.keys(PAGES).forEach(g => {
+                const p = this.widgets[g];
+                if (!p.remember && (prev.bcWidgets || {})[g] === (this.cfg.bcWidgets || {})[g] &&
+                    p.enabled.indexOf(pages[g]) >= 0) this.pages[g] = pages[g];
+            });
+        }
         this._pickMode(this.cfg.design !== before);        // a new design is a new look at once (no morph)
     }
 
@@ -1578,7 +1614,8 @@ class NskModel {
         const m = this.chosenMode();
         if (!first && m === this.mode) return;          // (0.19.1: the look was built and thrown away every frame)
         const l = look(m, this.cfg);
-        if (first) { this.mode = m; this.look = l; this.to = l; this.from = null; this.morphT = 1; this.view = {}; return; }
+        if (m !== this.mode) this.enterWidget(l.key);
+        if (first || this.cfg.instantLook) { this.mode = m; this.look = l; this.to = l; this.from = null; this.morphT = 1; this.view = {}; return; }
         this.from = this._frame();      // from wherever the blend is now
         this.to = l;
         this.mode = m;
@@ -2230,7 +2267,7 @@ class NskModel {
         return b ? rect4(b[0], b[1], b[2], b[3]) : [0, 0, 1, 1];
     }
     /** The page dots of a widget group: how many, and the one lit (the route card has none since 0.17.0: it is no page). */
-    _dotsOf(g) { return { n: PAGES[g].length, k: PAGES[g].indexOf(this.pages[g]) }; }
+    _dotsOf(g) { const list = this.widgets[g].enabled; return { n: list.length, k: list.indexOf(this.pages[g]) }; }
     /** The info layout of a look on its page. */
     _infoLayout(key) {
         const two = this._song(key), IL = two ? PAGE_LAYOUTS[PAGE_GROUP[key]][two[1] ? 'media2' : 'media1'] : infoLayout(this.cfg, key, this._page(key)), R = MSG_ROOM[key];
@@ -2266,7 +2303,8 @@ class NskModel {
     nextPage() {
         const g = this._pageGroup(this.to.key);
         if (!g) return null;
-        const P = PAGES[g], n = P.length, k = P.indexOf(this.pages[g]);
+        const P = this.widgets[g].enabled, n = P.length, k = P.indexOf(this.pages[g]);
+        if (n < 2) return null;
         this.pageAge = 0;
         this.pages[g] = P[(k + 1) % n];
         return { group: g, index: (k + 1) % n, n: n, name: P[(k + 1) % n] };
@@ -3102,7 +3140,7 @@ class NskModel {
 }
 
 module.exports = {
-    PAGES, PAGE_GROUP, parsePages, KEY_MAX, SONG2, ROUTE_KEYS, ROUTE_M, routeDraw,
+    widgetProfile, PAGES, PAGE_GROUP, parsePages, KEY_MAX, SONG2, ROUTE_KEYS, ROUTE_M, routeDraw,
     NskModel, MODES, DEFAULTS, MORPH_MS, STARTUP_MS, LAY, THEMES, INFO, INFO_SLOTS, INFO_LAYOUTS, DESIGNS,
     SCALE, SCALE_KEYS, M_KEYS, X_KEYS, A_KEYS, WR_KEYS, ASSIST_AT, BOOST, M_SIDE, M_F, MFONT, sq, lt, mt, it, iu, LT_ADV, MT_ADV, mY, CV_K, CV_A, LN, lnR, lnRo, MG, mgAt, MW,
     LIM_PITCH, MSG, MSG_ROOM, MSG_MAX, MSG_TONE, IS_PW, psOf, HZ, hzY, HZ_RC, HZ_RU, HZ_MAP, PK, PK_RC, PK_RU, PK_SPEED, pkAt, pkSpeedU,

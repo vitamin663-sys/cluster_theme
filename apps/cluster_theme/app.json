@@ -1,8 +1,8 @@
 {
   "id": "cluster_theme",
   "title": "Cluster Theme",
-  "description": "Cluster Theme for iDrive 7. Neskuchno offers M, ID8 Sport and five more by hand (ID8, Curve, Amber, HORIZON, POKER). Choose M Track Custom in All settings and restart the app. Bench preview only. Do not run other cluster apps at the same time.",
-  "version": "0.25.0",
+  "description": "Cluster Theme for iDrive 7. Neskuchno offers M, ID8 Sport and five more by hand (ID8, Curve, Amber, HORIZON, POKER). Assign a look to each driving mode or select M Track Custom directly. Bench preview only. Do not run other cluster apps at the same time.",
+  "version": "0.26.0",
   "vendor": "vitamin663-sys",
   "loggingId": "CTHM",
   "autostart": true,
@@ -154,11 +154,11 @@
       "buttons": [
         [
           "BTN_SHOW",
-          "Show"
+          "App ON"
         ],
         [
           "BTN_HIDE",
-          "Hide"
+          "App OFF"
         ],
         [
           "BTN_MODE",
@@ -178,17 +178,383 @@
   "settings": [
     {
       "key": "clusterFamily",
-      "label": "Cluster family (restart app)",
+      "label": "Cluster selection",
       "type": "choice",
-      "default": "classic",
+      "default": "auto",
       "options": [
         [
+          "auto",
+          "By driving mode"
+        ],
+        [
           "classic",
-          "Neskuchno (7 looks)"
+          "Neskuchno"
         ],
         [
           "track",
           "M Track Custom"
+        ]
+      ]
+    },
+    {
+      "key": "autoShow",
+      "label": "Show automatically when drive-ready",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "modeEcoPro",
+      "label": "Look / ECO PRO",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "M",
+          "M"
+        ],
+        [
+          "ID8",
+          "ID8 (curved display)"
+        ],
+        [
+          "ID8M",
+          "ID8 Sport"
+        ],
+        [
+          "CURVE",
+          "Curve"
+        ],
+        [
+          "AMBER",
+          "Amber"
+        ],
+        [
+          "HORIZON",
+          "HORIZON"
+        ],
+        [
+          "POKER",
+          "POKER"
+        ],
+        [
+          "mtrack",
+          "M Track Custom"
+        ],
+        [
+          "factory",
+          "BMW original"
+        ]
+      ]
+    },
+    {
+      "key": "modeComfort",
+      "label": "Look / COMFORT",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "M",
+          "M"
+        ],
+        [
+          "ID8",
+          "ID8 (curved display)"
+        ],
+        [
+          "ID8M",
+          "ID8 Sport"
+        ],
+        [
+          "CURVE",
+          "Curve"
+        ],
+        [
+          "AMBER",
+          "Amber"
+        ],
+        [
+          "HORIZON",
+          "HORIZON"
+        ],
+        [
+          "POKER",
+          "POKER"
+        ],
+        [
+          "mtrack",
+          "M Track Custom"
+        ],
+        [
+          "factory",
+          "BMW original"
+        ]
+      ]
+    },
+    {
+      "key": "modeComfortPlus",
+      "label": "Look / COMFORT+",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "comfort",
+          "Follow Comfort"
+        ],
+        [
+          "M",
+          "M"
+        ],
+        [
+          "ID8",
+          "ID8 (curved display)"
+        ],
+        [
+          "ID8M",
+          "ID8 Sport"
+        ],
+        [
+          "CURVE",
+          "Curve"
+        ],
+        [
+          "AMBER",
+          "Amber"
+        ],
+        [
+          "HORIZON",
+          "HORIZON"
+        ],
+        [
+          "POKER",
+          "POKER"
+        ],
+        [
+          "mtrack",
+          "M Track Custom"
+        ],
+        [
+          "factory",
+          "BMW original"
+        ]
+      ]
+    },
+    {
+      "key": "modeSport",
+      "label": "Look / SPORT",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "M",
+          "M"
+        ],
+        [
+          "ID8",
+          "ID8 (curved display)"
+        ],
+        [
+          "ID8M",
+          "ID8 Sport"
+        ],
+        [
+          "CURVE",
+          "Curve"
+        ],
+        [
+          "AMBER",
+          "Amber"
+        ],
+        [
+          "HORIZON",
+          "HORIZON"
+        ],
+        [
+          "POKER",
+          "POKER"
+        ],
+        [
+          "mtrack",
+          "M Track Custom"
+        ],
+        [
+          "factory",
+          "BMW original"
+        ]
+      ]
+    },
+    {
+      "key": "modeSportInd",
+      "label": "Look / SPORT INDIVIDUAL",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "M",
+          "M"
+        ],
+        [
+          "ID8",
+          "ID8 (curved display)"
+        ],
+        [
+          "ID8M",
+          "ID8 Sport"
+        ],
+        [
+          "CURVE",
+          "Curve"
+        ],
+        [
+          "AMBER",
+          "Amber"
+        ],
+        [
+          "HORIZON",
+          "HORIZON"
+        ],
+        [
+          "POKER",
+          "POKER"
+        ],
+        [
+          "mtrack",
+          "M Track Custom"
+        ],
+        [
+          "factory",
+          "BMW original"
+        ]
+      ]
+    },
+    {
+      "key": "modeSportPlus",
+      "label": "Look / SPORT+",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "M",
+          "M"
+        ],
+        [
+          "ID8",
+          "ID8 (curved display)"
+        ],
+        [
+          "ID8M",
+          "ID8 Sport"
+        ],
+        [
+          "CURVE",
+          "Curve"
+        ],
+        [
+          "AMBER",
+          "Amber"
+        ],
+        [
+          "HORIZON",
+          "HORIZON"
+        ],
+        [
+          "POKER",
+          "POKER"
+        ],
+        [
+          "mtrack",
+          "M Track Custom"
+        ],
+        [
+          "factory",
+          "BMW original"
+        ]
+      ]
+    },
+    {
+      "key": "modeAdaptive",
+      "label": "Look / ADAPTIVE",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "M",
+          "M"
+        ],
+        [
+          "ID8",
+          "ID8 (curved display)"
+        ],
+        [
+          "ID8M",
+          "ID8 Sport"
+        ],
+        [
+          "CURVE",
+          "Curve"
+        ],
+        [
+          "AMBER",
+          "Amber"
+        ],
+        [
+          "HORIZON",
+          "HORIZON"
+        ],
+        [
+          "POKER",
+          "POKER"
+        ],
+        [
+          "mtrack",
+          "M Track Custom"
+        ],
+        [
+          "factory",
+          "BMW original"
+        ]
+      ]
+    },
+    {
+      "key": "modeFallback",
+      "label": "Look / No mode signal",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "M",
+          "M"
+        ],
+        [
+          "ID8",
+          "ID8 (curved display)"
+        ],
+        [
+          "ID8M",
+          "ID8 Sport"
+        ],
+        [
+          "CURVE",
+          "Curve"
+        ],
+        [
+          "AMBER",
+          "Amber"
+        ],
+        [
+          "HORIZON",
+          "HORIZON"
+        ],
+        [
+          "POKER",
+          "POKER"
+        ],
+        [
+          "mtrack",
+          "M Track Custom"
+        ],
+        [
+          "factory",
+          "BMW original"
         ]
       ]
     },
@@ -511,12 +877,6 @@
       "default": true
     },
     {
-      "key": "autoShow",
-      "label": "NSK / Show by itself whenever the car is ready (no Show press after every start; a failure turns this off again)",
-      "type": "bool",
-      "default": false
-    },
-    {
       "key": "modeSource",
       "label": "NSK / Mode follows",
       "type": "choice",
@@ -679,172 +1039,6 @@
       "label": "NSK / Wait for the car's vehicle state before Show",
       "type": "bool",
       "default": true
-    },
-    {
-      "key": "enabled",
-      "label": "MT / M Track cluster",
-      "type": "bool",
-      "default": false
-    },
-    {
-      "key": "autoStart",
-      "label": "MT / Start with the car",
-      "type": "bool",
-      "default": true
-    },
-    {
-      "key": "followMode",
-      "label": "MT / Follow the driving mode",
-      "type": "bool",
-      "default": true
-    },
-    {
-      "key": "modeEcoPro",
-      "label": "MT / ECO PRO",
-      "type": "choice",
-      "default": "factory",
-      "options": [
-        [
-          "mtrack",
-          "M Track"
-        ],
-        [
-          "factory",
-          "BMW cluster"
-        ]
-      ]
-    },
-    {
-      "key": "modeComfort",
-      "label": "MT / COMFORT",
-      "type": "choice",
-      "default": "factory",
-      "options": [
-        [
-          "mtrack",
-          "M Track"
-        ],
-        [
-          "factory",
-          "BMW cluster"
-        ]
-      ]
-    },
-    {
-      "key": "modeComfortPlus",
-      "label": "MT / COMFORT+",
-      "type": "choice",
-      "default": "comfort",
-      "options": [
-        [
-          "comfort",
-          "As COMFORT"
-        ],
-        [
-          "mtrack",
-          "M Track"
-        ],
-        [
-          "factory",
-          "BMW cluster"
-        ]
-      ]
-    },
-    {
-      "key": "modeSport",
-      "label": "MT / SPORT",
-      "type": "choice",
-      "default": "mtrack",
-      "options": [
-        [
-          "mtrack",
-          "M Track"
-        ],
-        [
-          "factory",
-          "BMW cluster"
-        ]
-      ]
-    },
-    {
-      "key": "modeSportInd",
-      "label": "MT / SPORT INDIVIDUAL",
-      "type": "choice",
-      "default": "mtrack",
-      "options": [
-        [
-          "mtrack",
-          "M Track"
-        ],
-        [
-          "factory",
-          "BMW cluster"
-        ]
-      ]
-    },
-    {
-      "key": "modeSportPlus",
-      "label": "MT / SPORT+",
-      "type": "choice",
-      "default": "mtrack",
-      "options": [
-        [
-          "mtrack",
-          "M Track"
-        ],
-        [
-          "factory",
-          "BMW cluster"
-        ]
-      ]
-    },
-    {
-      "key": "modeAdaptive",
-      "label": "MT / ADAPTIVE",
-      "type": "choice",
-      "default": "factory",
-      "options": [
-        [
-          "mtrack",
-          "M Track"
-        ],
-        [
-          "factory",
-          "BMW cluster"
-        ]
-      ]
-    },
-    {
-      "key": "modeFallback",
-      "label": "MT / When the car sends no driving mode",
-      "type": "choice",
-      "default": "factory",
-      "options": [
-        [
-          "mtrack",
-          "M Track"
-        ],
-        [
-          "factory",
-          "BMW cluster"
-        ]
-      ]
-    },
-    {
-      "key": "fixedTheme",
-      "label": "MT / Display when not following the mode",
-      "type": "choice",
-      "default": "mtrack",
-      "options": [
-        [
-          "mtrack",
-          "M Track"
-        ],
-        [
-          "factory",
-          "BMW cluster"
-        ]
-      ]
     },
     {
       "key": "palette",

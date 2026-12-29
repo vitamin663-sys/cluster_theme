@@ -1364,6 +1364,10 @@ test('the BC button (0.9.4): a short press turns the shown look\'s widget to its
     await press();
     assert.ok(f.log.has(/the BC button is off in the settings/));
     assert.strictEqual(f.settings.get('bcPage'), 'info:cons m:media id8m:tyres curve:media amber:tyres hz:media pk:gauges');
+    f.settings.set('bcWidgets', { m: { start: 'trip', off: ['media'], remember: true } });
+    f.settings.set('bcButton', true);
+    await press();
+    assert.strictEqual(f.settings.get('bcWidgets').m.last, 'cons');
     await f.done();
     // the saved pages come back after a restart
     f = await setup({ hello: { text: 1 }, settings: { modeSource: 'manual', manualMode: 'ID8', bcPage: 'info:media' } });

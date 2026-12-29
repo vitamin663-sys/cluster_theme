@@ -40,7 +40,7 @@ function message(type, body) {
 /** The uniform declarations of a fragment shader: name -> type (only simple ones, as the packer writes them). */
 function declaredUniforms(fs_) {
     const out = {};
-    String(fs_).replace(/uniform\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+(\w+)(\[\d+\])?\s*;/g, (m, type, name) => { out[name] = type; return m; });
+    String(fs_).replace(/uniform\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+(\w+)(\[\d+\])?\s*;/g, (m, type, name, count) => { out[name] = type + (count || ''); return m; });
     return out;
 }
 
@@ -235,12 +235,25 @@ class MockCluster extends EventEmitter {
             l.binds[m.sampler] = m.asset;
             return undefined;
         }
+        case 'value':
+            if (!conn.values) conn.values = new Map();
+            conn.values.set(m.ref, { opts: m, anims: {} });
+            return undefined;
+        case 'link': {
+            const layer = this.layers.get(m.ref);
+            if (!layer || !layer.decl[m.name] || (m.value && (!conn.values || !conn.values.has(m.value)))) {
+                return this._error(conn, m, 'invalid shared value link');
+            }
+            return undefined;
+        }
         case 'uniform': {
             const l = this.layers.get(m.ref);
             if (!l) return this._error(conn, m, 'no such layer');
             if (!l.decl[m.name]) { l.dropped[m.name] = true; return undefined; }       // "A name the shader does not have is dropped"
             const nums = String(m.v).split(' ').map(Number);
-            const want = { float: 1, vec2: 2, vec3: 3, vec4: 4 }[l.decl[m.name]];
+            const spec = /^(\w+)(?:\[(\d+)\])?$/.exec(l.decl[m.name]);
+            const want = spec && (!spec[2] || m.type === spec[1]) &&
+                { float: 1, vec2: 2, vec3: 3, vec4: 4 }[spec[1]] * Number(spec[2] || 1);
             if (!want || nums.length !== want || nums.some((n) => !isFinite(n))) return this._error(conn, m, 'uniform ' + m.name + ' wants ' + l.decl[m.name]);
             if (Object.keys(l.uniforms).length >= L.uniforms && !(m.name in l.uniforms)) return this._error(conn, m, 'too many uniforms');
             l.uniforms[m.name] = nums;
@@ -255,17 +268,18 @@ class MockCluster extends EventEmitter {
             return undefined;
         }
         case 'animate': {
-            const l = this.layers.get(m.ref);
+            const l = this.layers.get(m.ref) || (conn.values && conn.values.get(m.ref));
             if (!l) return this._error(conn, m, 'no such layer');
             l.anims[m.anim] = m;
             return undefined;
         }
         case 'stop': {
-            const l = this.layers.get(m.ref);
+            const l = this.layers.get(m.ref) || (conn.values && conn.values.get(m.ref));
             if (l) delete l.anims[m.anim];
             return undefined;
         }
         case 'drop': {
+            if (conn.values && conn.values.delete(m.ref)) return undefined;
             const l = this.layers.get(m.ref), a = this.assets.get(m.ref), f = this.fonts.get(m.ref);
             if (l) { l.state = 'dropped'; return undefined; }
             if (f) {

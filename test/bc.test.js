@@ -291,4 +291,25 @@ test('the info text layers hold the same glyph count in every look and page (a t
     });
 });
 
+test('custom BC order, dots, theme return, fixed page and restart', () => {
+    const bcWidgets = {
+        id8m: { order: ['cons', 'trip', 'tyres'], off: ['media'], start: 'trip', remember: false, last: 'cons' },
+        m: { start: 'trip', last: 'tyres', remember: true },
+        hz: { off: ['cons', 'media'] }
+    };
+    const m = mk({ manualMode: 'ID8M', bcWidgets });
+    assert.strictEqual(m.pages.id8m, 'trip');
+    assert.strictEqual(turn(m).name, 'tyres');
+    assert.deepStrictEqual(m._dotsOf('id8m'), { n: 3, k: 2 });
+    assert.strictEqual(turn(m).name, 'cons');
+    m.configure({ manualMode: 'M' });
+    assert.strictEqual(m.pages.m, 'tyres');
+    m.configure({ manualMode: 'ID8M' });
+    assert.strictEqual(m.pages.id8m, 'trip');
+    assert.strictEqual(mk({ manualMode: 'M', bcWidgets }).pages.m, 'tyres');
+    const h = mk({ manualMode: 'HORIZON', bcWidgets });
+    assert.strictEqual(h.pages.hz, 'tyres');
+    assert.strictEqual(h.nextPage(), null);
+});
+
 run('bc.test.js').then((n) => process.exit(n ? 1 : 0));
