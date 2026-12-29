@@ -504,7 +504,7 @@ const LN_ROAD = [400, 180, 1120, 410];          // the horizon and the road betw
 const LN_CAR = [820, 344, 280, 238];            // the car on it, with its shadow (0.20.0: the isgauge layer's part)
 /** A plain string's width in a set of the M font (lt, mt, ax: their digits'; others as a wide digit) at a cap of `cap` px (0.12.1). */
 const fW = (set, str, cap) => Array.from(String(str)).reduce((a, c) => a + (ADV[set][c] || 34), 0) * cap / MFONT[set].cap;
-const TANK = 83;                               // the car sends the fuel in litres; the G05 xDrive40i's tank holds 83 l
+
 const WR_KEYS = ['wr0', 'wr1', 'wr2', 'wr3', 'wr4', 'wr5', 'wr6'];        // seven M font text layers more, each look's own (WHITE RING's numerals until 0.19.3)
 // the coolant and oil bars of each own-layer look: x of the bar's left end, y, width, the range shown (M has arcs since Dec 5 2026: MG)
 // Dec 6 2026: longer, and their words larger; 0.13.0: with the wedge, right of the numerals inside it, the coolant's row lower (between
@@ -1705,16 +1705,18 @@ class NskModel {
         const rpm = this.rpmDisp;
         const gearOk = i.stage !== null && i.stage !== undefined;
         // shift cue: near the (predicted) redline, in a forward gear, with a valid rpm
-        const shiftAt = redl.rpm - c.shiftBefore;
+        const point = Math.min(redl.rpm, c.shiftPoint || redl.rpm);
+        const shiftAt = c.shiftStart ? Math.min(c.shiftStart, point - 200) : point - c.shiftBefore;
+        const calibration = 1 + (c.speedCal || 0) / 100;
         let shift = 0;
-        if (rpmOk && isNum(i.gear) && i.gear >= 1 && i.stage === 'D' && i.rpm >= shiftAt) {
-            shift = i.rpm >= redl.rpm - 150 ? (this.shiftPhase < 0.5 ? 1 : 0.25) : 0.8;
+        if (c.shiftLights !== false && rpmOk && isNum(i.gear) && i.gear >= 1 && i.stage === 'D' && i.rpm >= shiftAt) {
+            shift = c.shiftFlash !== false && i.rpm >= point - 150 ? (this.shiftPhase < 0.5 ? 1 : 0.25) : 0.8;
         }
         const tint = rpmOk ? sstep(redl.rpm - 700, redl.rpm, i.rpm) : 0;
         return {
             L: L, redl: redl, rpm: rpm, rpmOk: rpmOk, speedOk: speedOk, gearOk: gearOk, shift: shift, tint: tint,
-            speedInt: speedOk ? clamp(Math.round(i.speed), 0, 399) : null,       // the numeral: the car's own value, rounded
-            speedBar: speedOk && isNum(this.speedBar) ? Math.max(0, this.speedBar) : null,        // 0.16.2: the bars' (Follow)
+            speedInt: speedOk ? clamp(Math.round(i.speed * calibration), 0, 399) : null,       // the numeral: the car's own value, rounded
+            speedBar: speedOk && isNum(this.speedBar) ? Math.max(0, this.speedBar * calibration) : null,        // 0.16.2: the bars' (Follow)
             coolOk: isNum(i.coolant), oilOk: isNum(i.oil),
         };
     }
@@ -1901,7 +1903,7 @@ class NskModel {
             u.u_gb = [MG.n, cs, sn, L.ms];
             // 0.21.0, M's right wing with its words: its hairlines; 0.22.0: its page (its icons)
             u.u_wp = L.ms && this._infoShown() ? [1, Math.max(0, PAGES.m.indexOf(this._page('m'))), 0, 0] : [0, 0, 0, 0];
-            u.u_gv = [fr(i.fuel, [0, TANK], true), fr(i.coolant, MG.cool, V.coolOk), fr(COOLANT_HOT, MG.cool, true), 0];
+            u.u_gv = [fr(i.fuel, [0, (this.cfg.tankLitres || 83)], true), fr(i.coolant, MG.cool, V.coolOk), fr(COOLANT_HOT, MG.cool, true), 0];
             u.u_c0 = c4(ownTh('ms').ink, 1);
             u.u_c1 = c4(ownTh('ms').accent, 1);
             u.u_c2 = c4(MG_BLUE, 1);
@@ -1934,7 +1936,7 @@ class NskModel {
             } else if (layer === 'isgauge') {
                 const g = (j, f) => [IS.gauge[j][0], IS.gauge[j][1], IS.gauge[j][2], f];
                 u.u_g0 = g(0, isSeg(isCoolF(i.coolant, V.coolOk)));
-                u.u_g1 = g(1, isSeg(isNum(i.fuel) ? clamp(i.fuel / TANK, 0, 1) : -1));
+                u.u_g1 = g(1, isSeg(isNum(i.fuel) ? clamp(i.fuel / (this.cfg.tankLitres || 83), 0, 1) : -1));
                 u.u_gz = [own, Math.round(isCoolF(COOLANT_HOT, true) * 7) / 7, IS.lean, IS.gw];     // red from the segment the hot mark is in (lit from about 117 degC)
             } else {
                 const dl = this._drvLabel();
@@ -2118,7 +2120,7 @@ class NskModel {
             const sweep = this.startup.on && this.startup.sweep, sw = clamp(V.rpm / this.cfg.rpmMax, 0, 1), K = LN.K, RK = LN.RK;
             const fr = (v, lo, hi, ok) => (ok && isNum(v) ? clamp((v - lo) / (hi - lo), 0, 1) : -1), sp = (k, j) => 1 / (k[j + 1] - k[j]);
             u.u_la = [sweep ? sw * 8 : V.speedBar !== null ? lnSpeedU(V.speedBar) : -1, V.rpmOk || sweep ? lnRpmU(V.rpm) : -1, lnRpmU(this.cfg.ceiling), L.ln];
-            u.u_lb = [fr(i.fuel, 0, TANK, true), fr(i.coolant, 40, 120, V.coolOk), 0, lnA(LN.rpmU, true)];
+            u.u_lb = [fr(i.fuel, 0, (this.cfg.tankLitres || 83), true), fr(i.coolant, 40, 120, V.coolOk), 0, lnA(LN.rpmU, true)];
             u.u_lf = LN.cs.slice(0, 4); u.u_lg = LN.sn.slice(0, 4); u.u_lh = [LN.c0, LN.cs[4], LN.cs[5], LN.sn[4]];
             u.u_k0 = K.slice(0, 4); u.u_k1 = K.slice(4, 8);
             u.u_s0 = [0, 1, 2, 3].map((j) => sp(K, j)); u.u_s1 = [4, 5, 6, 7].map((j) => sp(K, j));
@@ -2183,7 +2185,7 @@ class NskModel {
             // 0.18.0, POKER's cards: the oil's, the boost's and the coolant's share of their bars, the fuel's of the tank (-1 none); its alpha, its
             // three cards (the gauges' page) or one wide card
             const C = PK.cards, i = this.in, f = (v, j, ok) => (ok && isNum(v) ? clamp((v - C.lo[j]) / (C.hi[j] - C.lo[j]), 0, 1) : -1);
-            u.u_ps = this._settledOff('pk') ? [-1, -1, -1, -1] : [f(i.oil, 0, V.oilOk), f(i.boost, 1, isNum(i.boost)), f(i.coolant, 2, V.coolOk), isNum(i.fuel) ? clamp(i.fuel / TANK, 0, 1) : -1];
+            u.u_ps = this._settledOff('pk') ? [-1, -1, -1, -1] : [f(i.oil, 0, V.oilOk), f(i.boost, 1, isNum(i.boost)), f(i.coolant, 2, V.coolOk), isNum(i.fuel) ? clamp(i.fuel / (this.cfg.tankLitres || 83), 0, 1) : -1];
             u.u_wm[2] = this._settledOff('pk') ? 0 : L.pk;
             u.u_wm[3] = u.u_wm[2] > 0 && (this._page('pk') || 'gauges') === 'gauges' ? 1 : 0;       // (0 while POKER is not shown: nothing changes)
         }

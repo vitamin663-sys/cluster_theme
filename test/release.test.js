@@ -2,7 +2,7 @@
 // Releases (0.9.14). mgu Store offers every new commit on main as an update and installs one only under a new version: a commit under the
 // version already installed shows as "<version> -> <commit hash>" and cannot be installed (the owner's photo of the Store, Dec 8 2026, for the
 // other project; the ID8 SPORT redraw of Dec 6 never reached the car for the same reason). So every merge to main raises the version in
-// apps/neskuchno/app.json, and STATUS.md and both READMEs name it (CLAUDE.md, "Releases").
+// apps/cluster_theme/app.json, and STATUS.md and both READMEs name it (CLAUDE.md, "Releases").
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +11,7 @@ const { test, run } = require('./harness');
 
 const ROOT = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const VERSION = JSON.parse(read('apps/neskuchno/app.json')).version;
+const VERSION = JSON.parse(read('apps/cluster_theme/app.json')).version;
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 /** a is a higher x.y.z than b */
 function newer(a, b) {
@@ -21,7 +21,7 @@ function newer(a, b) {
     return false;
 }
 
-test('the version in apps/neskuchno/app.json is x.y.z', () => {
+test('the version in apps/cluster_theme/app.json is x.y.z', () => {
     assert.ok(SEMVER.test(VERSION), 'app.json version ' + VERSION);
     assert.ok(newer('0.9.14', '0.9.13') && newer('0.10.0', '0.9.14') && newer('1.0.0', '0.99.99') &&
         !newer('0.9.13', '0.9.13') && !newer('0.9.9', '0.9.13') && !newer('x', '0.9.13'), 'the comparison');
@@ -43,9 +43,10 @@ test('a branch that changes anything against origin/main has a higher version th
     // committed and uncommitted changes of tracked files, against main
     const changed = git(['diff', '--name-only', base, '--']).split('\n').filter(Boolean);
     if (!changed.length) return;                 // this is main as it is
-    const was = JSON.parse(git(['show', base + ':apps/neskuchno/app.json'])).version;
+    const appPath = git(['ls-tree', '--name-only', base, 'apps/cluster_theme/app.json']).trim() || 'apps/neskuchno/app.json';
+    const was = JSON.parse(git(['show', base + ':' + appPath])).version;
     assert.ok(newer(VERSION, was), changed.length + ' file(s) differ from main (' + changed.slice(0, 3).join(', ') + (changed.length > 3 ? ', ...' : '') +
-        ') but the version is ' + VERSION + ', main has ' + was + ': raise it in apps/neskuchno/app.json (mgu Store cannot install a new commit under the same version)');
+        ') but the version is ' + VERSION + ', main has ' + was + ': raise it in apps/cluster_theme/app.json (mgu Store cannot install a new commit under the same version)');
 });
 
 run('release.test.js').then((n) => process.exit(n ? 1 : 0));

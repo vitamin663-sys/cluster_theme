@@ -1,3 +1,5 @@
+Dec 29 2026 (0.25.0, Cluster Theme integration, bench only)
+
 # Neskuchno - STATUS
 
 Updated at every milestone. "Bench" means: against `bench/mock_cluster.js` (a mock of the cluster-render socket), in the mgu kit's stub head unit, or in a

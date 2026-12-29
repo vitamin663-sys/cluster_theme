@@ -7,7 +7,7 @@ const H = require('./helpers');
 const N = require('../shared/nsk_messages');
 const { WHITELIST } = require('../shared/nsk_signals');
 const { Fitter } = require('../shared/nsk_fit');
-const app = require('../apps/neskuchno/app.json');
+const app = require('../apps/cluster_theme/app.json');
 
 // the values as the car sends them (another owner's G20 and the unit's own interface catalogue: the members' names as they are spelled there)
 const LIST = (l) => l.map((e) => ({ cCListElement: { cCIdentifer: e[0], cCShortName: e[1], cCListSymbolID: 2, cCColor: e[2], cCIndentation: 'INDENT_LEVEL_0', ricResourceID: 0 } }));

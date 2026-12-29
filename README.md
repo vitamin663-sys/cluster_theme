@@ -1,3 +1,16 @@
+# Cluster Theme
+
+**Status: 0.25.0, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+
+Install cluster_theme through MGU Store. Disable other cluster apps and their automatic startup first. Test only when parked. See docs/PARKED_TEST_PLAN.md for the original themes. No on-car verification of this fork.
+
+- All settings > Cluster family selects Neskuchno or M Track Custom. Restart the app after changing family. Exactly one engine starts. Both families default to hidden. Use Show or Hide. M Track has its own startup and warning controls.
+- Neskuchno keeps the seven-look picker. M Track opens its own configuration page and six BC pages. The Mode button cycles BC pages there.
+- Unprefixed settings apply across compatible layouts. These include brightness, night dimming, pressure and economy units, speed calibration, tank litres (default 83, set your own capacity), RPM scale and redline, cold-engine limits and shift cues. A layout without a given gauge keeps its own design. Fixed dial markings retain their original scales.
+- NSK and MT labels identify family-specific controls. The original map and route cards stay with Neskuchno. M Track keeps its own BC layout and diagnostics. Set fuel tank size before using fuel gauges. The app has its own settings file.
+
+## Upstream documentation for the seven Neskuchno looks
+
 # Neskuchno
 
 *"Neskuchno" is the Russian "нескучно", "not boring".*
@@ -7,7 +20,7 @@ cluster-render (the cluster service of the idrive-apps project) and installed by
 
 > **Unofficial.** An independent hobby project, not affiliated with, endorsed by or connected to BMW AG. BMW and the names of its models are trademarks of their owners and are used here only to say which car this is for.
 
-> **Status: 0.24.0, not verified on a car.** Everything here was built and tested on the bench: a mock of the cluster-render socket, the mgu kit's stub head unit, and
+> **Upstream status: 0.24.0, not verified on a car.** Everything here was built and tested on the bench: a mock of the cluster-render socket, the mgu kit's stub head unit, and
 > a software WebGL renderer that draws the app's real shaders. The pictures in `preview/` are not photos of a car. What must be checked on the car, and in what
 > order, is in [docs/PARKED_TEST_PLAN.md](docs/PARKED_TEST_PLAN.md). Read [docs/SAFETY.md](docs/SAFETY.md) before the first Show.
 >

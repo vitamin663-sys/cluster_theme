@@ -3,7 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
-const APP = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'neskuchno', 'app.json'), 'utf8'));
+const APP = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'cluster_theme', 'app.json'), 'utf8'));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(fn, ms, what) {
@@ -16,7 +16,7 @@ async function waitFor(fn, ms, what) {
     }
 }
 let n = 0;
-const sockPath = () => path.join(os.tmpdir(), 'nsk-test-' + process.pid + '-' + (n++) + '.sock');
+const sockPath = () => process.platform === 'win32' ? '\\\\.\\pipe\\nsk-test-' + process.pid + '-' + (n++) : path.join(os.tmpdir(), 'nsk-test-' + process.pid + '-' + (n++) + '.sock');
 
 function makeLog() {
     const l = { lines: [], info(m) { l.lines.push('I ' + m); }, warn(m) { l.lines.push('W ' + m); }, error(m) { l.lines.push('E ' + m); }, debug() {} };

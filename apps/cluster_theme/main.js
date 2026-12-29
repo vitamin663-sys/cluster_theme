@@ -43,7 +43,13 @@ function startEngine(ctx) {
     }
 }
 
-mgu.run({
+// Latch the family once so only one renderer watches the vehicle and owns the panel.
+let active;
+function family(ctx) {
+    if (!active) active = ctx.settings.get('clusterFamily') === 'track' ? require('./track') : classic;
+    return active;
+}
+const classic = {
     // the platform starts the app at boot ("autostart"): the engine is made and reads signals, it draws NOTHING until Show (0.17.0: or, with
     // the user's setting autoShow, until the car is ready)
     background(bg) { return startEngine(bg); },
@@ -118,4 +124,8 @@ mgu.run({
             return ctx.ui.image('MAIN_GFX', cv);
         });
     },
+};
+mgu.run({
+    background(ctx) { return family(ctx).background(ctx); },
+    start(ctx) { return family(ctx).start(ctx); }
 });

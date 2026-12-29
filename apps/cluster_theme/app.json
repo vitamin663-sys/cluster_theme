@@ -1,0 +1,1600 @@
+{
+  "id": "cluster_theme",
+  "title": "Cluster Theme",
+  "description": "Cluster Theme for iDrive 7. Neskuchno offers M, ID8 Sport and five more by hand (ID8, Curve, Amber, HORIZON, POKER). Choose M Track Custom in All settings and restart the app. Bench preview only. Do not run other cluster apps at the same time.",
+  "version": "0.25.0",
+  "vendor": "vitamin663-sys",
+  "loggingId": "CTHM",
+  "autostart": true,
+  "iconGlyph": "NSK",
+  "shared": [
+    "nsk_engine.js",
+    "cluster_units.js",
+    "nsk_model.js",
+    "nsk_warmup.js",
+    "nsk_fit.js",
+    "nsk_signals.js",
+    "nsk_fuel.js",
+    "nsk_shaders.js",
+    "nsk_atlas.js",
+    "nsk_textfont.js",
+    "nsk_textfont_m.js",
+    "nsk_logbook.js",
+    "nsk_qr.js",
+    "nsk_logqr.js",
+    "nsk_bc.js",
+    "nsk_messages.js",
+    "nsk_route.js",
+    "nsk_map.js",
+    "nsk_picker.js",
+    "nsk_thumbs.js",
+    "cluster_render_client.js",
+    "vehicle_state.js"
+  ],
+  "config": {
+    "target": "panel"
+  },
+  "signals": {
+    "de.bmw.infotainment.vehicle.CDS": {
+      "statusEngineSpeed2": "rs",
+      "statusEngineTemperature": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "statusInjectionVolume": "rs",
+      "_optional": "the counter of injected fuel: M's page of the current consumption then shows the average only"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs",
+      "statusDisplayedCCMessage": "rs",
+      "statusVehiclePartType": "rs"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "statusGearboxDrive": "s",
+      "DataPowerTrain2": "s"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "statusFESVehicleDynamicSwitchHMI": "rs",
+      "statusSwitchDriveDynamicSport2": "rs",
+      "statusActualValueTorque2": "rs",
+      "_optional": "the drive mode, the sport display's boost and the engine's torque: the mode then follows the manual choice only, POKER's boost card shows dashes, the turbo cool-down estimate goes by rpm"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "statusDayNightChangeOver": "rs",
+      "statusNewCurrentUnitsStatusExt": "rs",
+      "_optional": "the car's day / night and its pressure and temperature units: the Day / night setting then decides, tyre pressures show without a unit, tyre temperatures in degC"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s",
+      "_optional": "the car switching off (either copy of the vehicle state): Neskuchno then waits for the vehicle state and will not Show (setting: Wait for the vehicle state)"
+    },
+    "de.bmw.infotainment.vehicle.TPMS": {
+      "statusTyrePressure": "rs",
+      "statusTyreTemperature": "rs",
+      "_optional": "tyre pressures in the info block and tyre temperatures in M (dashes without them)",
+      "statusTargetTyrePressure": "rs"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "statusRangeTankStatus": "rs",
+      "statusBordcomputerAverage": "rs",
+      "statusBordcomputerTravelData": "rs",
+      "statusMenuCCMessage": "rs",
+      "_optional": "range, fuel and the trip computer in the info block (dashes without them); the numbers of BMW's own messages listed",
+      "statusShowTimeDate": "rs",
+      "statusKombiSelection": "rs"
+    },
+    "de.bmw.infotainment.KombiInterface_2": {
+      "ccList": "rs",
+      "newCCMessage": "rs",
+      "_optional": "the words and colours of BMW's own messages, drawn on the look (without them BMW's own cluster shows a message whose number is known)"
+    },
+    "de.bmw.body.DoorsWindowsRoofMirrors": {
+      "CentralLockingSystemAndPanelStatus": "s",
+      "CentralLockingSystemAndPanelStatus2": "s",
+      "_optional": "the switches of the doors, the tailgate and the bonnet: an open one is said on the look where BMW's list has no message for it"
+    },
+    "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
+      "_instances": "HMI_CID",
+      "playerMetadata": "rs",
+      "_optional": "now playing in the info block (the trip shows instead)"
+    },
+    "de.bmw.infrastructure.analytics.BasicDataSet": {
+      "basicDataSet": "s",
+      "_optional": "the gearbox oil temperature for the warm-up line (it then goes by the engine oil only)"
+    },
+    "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
+      "functionalLibraryData": "rs",
+      "_optional": "the cruise control's set speed and state, the speed limit sign and the lane keeping (none shown without it)"
+    },
+    "de.bmw.infotainment.displaydata.DisplayDataServer2": {
+      "functionalLibraryData": "rs",
+      "_optional": "the cruise control's set speed on cars that fill it (the older display data instead)"
+    },
+    "de.bmw.body.Light": {
+      "IndicatorSteeringColumn": "s",
+      "IndicatorSteeringColumnComplete": "s",
+      "_optional": "the BC button on the left stalk: without it the widgets stay on their first page"
+    },
+    "de.bmw.infotainment.navigation.guiding.Guidance": {
+      "_instances": "Main_Instance",
+      "guidanceState": "rs",
+      "guidingProvider": "rs",
+      "_optional": "whether a route is guided, BMW's own or CarPlay's (the next-turn card then waits for CarPlay's flag only)"
+    },
+    "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
+      "_instances": "CarPlayManagerInst1",
+      "projectedGuidanceActive": "rs",
+      "_optional": "whether CarPlay guides a route (the next-turn card then waits for BMW's navigation only)"
+    },
+    "de.bmw.infotainment.misc.MDrive": {
+      "dataDisplayGearbox": "s",
+      "_optional": "the gearbox programme the cluster shows by the gear (S / M): the gearbox status alone then decides, D on cars that send none there"
+    },
+    "de.bmw.infotainment.navigation.guiding.GuidanceEventList": {
+      "_instances": "Main_Instance",
+      "_methods": [
+        "queryContent"
+      ],
+      "_optional": "the route's next turn (a question only, the owner's OK of Dec 8 2026): without it no next-turn card shows"
+    },
+    "de.bmw.infotainment.checkcontrol.CheckControlMaster": {
+      "_optional": "Check Control messages: M Track still gives way to the cluster's own warning locks",
+      "basicList": "rs"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "the outside temperature (reads --)",
+      "ExteriorTemperature": "s"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Cluster Theme",
+      "buttons": [
+        [
+          "BTN_SHOW",
+          "Show"
+        ],
+        [
+          "BTN_HIDE",
+          "Hide"
+        ],
+        [
+          "BTN_MODE",
+          "Mode"
+        ],
+        [
+          "BTN_LOG",
+          "Log"
+        ],
+        [
+          "BTN_SETTINGS",
+          "All settings"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "clusterFamily",
+      "label": "Cluster family (restart app)",
+      "type": "choice",
+      "default": "classic",
+      "options": [
+        [
+          "classic",
+          "Neskuchno (7 looks)"
+        ],
+        [
+          "track",
+          "M Track Custom"
+        ]
+      ]
+    },
+    {
+      "key": "brightness",
+      "label": "Brightness",
+      "type": "number",
+      "default": 100,
+      "steps": [
+        40,
+        50,
+        60,
+        70,
+        80,
+        90,
+        100
+      ],
+      "unit": "%"
+    },
+    {
+      "key": "nightDim",
+      "label": "Night dimming",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto (car's light sensor)"
+        ],
+        [
+          "on",
+          "Always"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
+    },
+    {
+      "key": "nightLevel",
+      "label": "Night brightness",
+      "type": "number",
+      "default": 55,
+      "steps": [
+        30,
+        40,
+        50,
+        55,
+        60,
+        70,
+        80
+      ],
+      "unit": "%"
+    },
+    {
+      "key": "speedCal",
+      "label": "Speed calibration",
+      "type": "number",
+      "default": 0,
+      "steps": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "unit": "%",
+      "labels": {
+        "0": "Vehicle speed signal"
+      }
+    },
+    {
+      "key": "pressureUnit",
+      "label": "Tyre pressure unit",
+      "type": "choice",
+      "default": "bar",
+      "options": [
+        [
+          "bar",
+          "bar"
+        ],
+        [
+          "psi",
+          "psi"
+        ]
+      ]
+    },
+    {
+      "key": "consumptionUnit",
+      "label": "Fuel economy unit",
+      "type": "choice",
+      "default": "l100km",
+      "options": [
+        [
+          "l100km",
+          "L/100 km"
+        ],
+        [
+          "kmL",
+          "km/L"
+        ]
+      ]
+    },
+    {
+      "key": "tankLitres",
+      "label": "Fuel tank size",
+      "type": "number",
+      "default": 83,
+      "steps": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100
+      ],
+      "unit": "L"
+    },
+    {
+      "key": "rpmMax",
+      "label": "Scale maximum",
+      "type": "number",
+      "default": 0,
+      "steps": [
+        0,
+        6000,
+        7000,
+        8000
+      ],
+      "unit": "rpm",
+      "labels": {
+        "0": "Auto"
+      }
+    },
+    {
+      "key": "redline",
+      "label": "Redline",
+      "type": "number",
+      "default": 0,
+      "steps": [
+        0,
+        3500,
+        4000,
+        4250,
+        4500,
+        4750,
+        5000,
+        5250,
+        5500,
+        6000,
+        6500,
+        7000,
+        7500
+      ],
+      "unit": "rpm",
+      "labels": {
+        "0": "Auto"
+      }
+    },
+    {
+      "key": "shiftLights",
+      "label": "Shift lights",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "shiftStart",
+      "label": "First light",
+      "type": "number",
+      "default": 0,
+      "steps": [
+        0,
+        2000,
+        2500,
+        2800,
+        3000,
+        3200,
+        3500,
+        4000,
+        4500,
+        5000,
+        5500
+      ],
+      "unit": "rpm",
+      "labels": {
+        "0": "Auto"
+      }
+    },
+    {
+      "key": "shiftPoint",
+      "label": "Shift point (all red)",
+      "type": "number",
+      "default": 0,
+      "steps": [
+        0,
+        3500,
+        3800,
+        4000,
+        4200,
+        4400,
+        4600,
+        5000,
+        5500,
+        6000,
+        6500,
+        7000
+      ],
+      "unit": "rpm",
+      "labels": {
+        "0": "Auto"
+      }
+    },
+    {
+      "key": "shiftFlash",
+      "label": "Flash at the shift point",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "coldEngine",
+      "label": "Cold-engine indication",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "autoShow",
+      "label": "NSK / Show by itself whenever the car is ready (no Show press after every start; a failure turns this off again)",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "modeSource",
+      "label": "NSK / Mode follows",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "The car's drive mode"
+        ],
+        [
+          "manual",
+          "My choice (a look picked on the app page)"
+        ]
+      ]
+    },
+    {
+      "key": "manualMode",
+      "label": "NSK / My look (used when Mode follows is My choice)",
+      "type": "choice",
+      "default": "M",
+      "options": [
+        [
+          "M",
+          "M"
+        ],
+        [
+          "ID8",
+          "ID8 (curved display)"
+        ],
+        [
+          "ID8M",
+          "ID8 Sport"
+        ],
+        [
+          "CURVE",
+          "Curve"
+        ],
+        [
+          "AMBER",
+          "Amber"
+        ],
+        [
+          "HORIZON",
+          "HORIZON"
+        ],
+        [
+          "POKER",
+          "POKER"
+        ]
+      ]
+    },
+    {
+      "key": "design",
+      "label": "NSK / Design",
+      "type": "choice",
+      "default": "neon",
+      "options": [
+        [
+          "neon",
+          "Neon (glowing)"
+        ],
+        [
+          "bold",
+          "Bold (easiest to read)"
+        ],
+        [
+          "classic",
+          "Classic (0.3.0)"
+        ],
+        [
+          "apex",
+          "APEX (closest to the prototype)"
+        ]
+      ]
+    },
+    {
+      "key": "ceiling",
+      "label": "NSK / Redline (advisory)",
+      "type": "number",
+      "unit": "rpm",
+      "default": 6500,
+      "steps": [
+        5500,
+        6000,
+        6500,
+        7000
+      ]
+    },
+    {
+      "key": "warmup",
+      "label": "NSK / Warm-up and turbo cool-down line (under the LIMIT chip; a warm mark on the oil bar)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "info",
+      "label": "NSK / Widgets, route card and map (off: the gauges only; from the next Show)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "bcButton",
+      "label": "NSK / BC button on the left stalk turns the widget's pages",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "route",
+      "label": "NSK / Route card: the next turn of CarPlay's or BMW's own route",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "mapWindow",
+      "label": "NSK / HORIZON: the phone's map (experimental, only parked; needs CarPlay Map Mirror or Maps on cluster)",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "giveWay",
+      "label": "NSK / Give way to BMW's pop-ups (the layers turn see-through while one shows)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "assistView",
+      "label": "NSK / Give way to BMW assisted driving view",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "shiftBefore",
+      "label": "NSK / Shift cue before the redline (ID8 Sport)",
+      "type": "number",
+      "unit": "rpm",
+      "default": 400,
+      "steps": [
+        0,
+        200,
+        300,
+        400,
+        500,
+        800
+      ]
+    },
+    {
+      "key": "replayStart",
+      "label": "NSK / Play the start-up sweep now (only when parked)",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "deadman",
+      "label": "NSK / Renderer deadman (fade out if Neskuchno hangs)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "requireVehicleState",
+      "label": "NSK / Wait for the car's vehicle state before Show",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "enabled",
+      "label": "MT / M Track cluster",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "autoStart",
+      "label": "MT / Start with the car",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "followMode",
+      "label": "MT / Follow the driving mode",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "modeEcoPro",
+      "label": "MT / ECO PRO",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "mtrack",
+          "M Track"
+        ],
+        [
+          "factory",
+          "BMW cluster"
+        ]
+      ]
+    },
+    {
+      "key": "modeComfort",
+      "label": "MT / COMFORT",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "mtrack",
+          "M Track"
+        ],
+        [
+          "factory",
+          "BMW cluster"
+        ]
+      ]
+    },
+    {
+      "key": "modeComfortPlus",
+      "label": "MT / COMFORT+",
+      "type": "choice",
+      "default": "comfort",
+      "options": [
+        [
+          "comfort",
+          "As COMFORT"
+        ],
+        [
+          "mtrack",
+          "M Track"
+        ],
+        [
+          "factory",
+          "BMW cluster"
+        ]
+      ]
+    },
+    {
+      "key": "modeSport",
+      "label": "MT / SPORT",
+      "type": "choice",
+      "default": "mtrack",
+      "options": [
+        [
+          "mtrack",
+          "M Track"
+        ],
+        [
+          "factory",
+          "BMW cluster"
+        ]
+      ]
+    },
+    {
+      "key": "modeSportInd",
+      "label": "MT / SPORT INDIVIDUAL",
+      "type": "choice",
+      "default": "mtrack",
+      "options": [
+        [
+          "mtrack",
+          "M Track"
+        ],
+        [
+          "factory",
+          "BMW cluster"
+        ]
+      ]
+    },
+    {
+      "key": "modeSportPlus",
+      "label": "MT / SPORT+",
+      "type": "choice",
+      "default": "mtrack",
+      "options": [
+        [
+          "mtrack",
+          "M Track"
+        ],
+        [
+          "factory",
+          "BMW cluster"
+        ]
+      ]
+    },
+    {
+      "key": "modeAdaptive",
+      "label": "MT / ADAPTIVE",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "mtrack",
+          "M Track"
+        ],
+        [
+          "factory",
+          "BMW cluster"
+        ]
+      ]
+    },
+    {
+      "key": "modeFallback",
+      "label": "MT / When the car sends no driving mode",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "mtrack",
+          "M Track"
+        ],
+        [
+          "factory",
+          "BMW cluster"
+        ]
+      ]
+    },
+    {
+      "key": "fixedTheme",
+      "label": "MT / Display when not following the mode",
+      "type": "choice",
+      "default": "mtrack",
+      "options": [
+        [
+          "mtrack",
+          "M Track"
+        ],
+        [
+          "factory",
+          "BMW cluster"
+        ]
+      ]
+    },
+    {
+      "key": "palette",
+      "label": "MT / Colours",
+      "type": "choice",
+      "default": "track",
+      "options": [
+        [
+          "track",
+          "Track (white, amber, red)"
+        ],
+        [
+          "silver",
+          "Silver"
+        ],
+        [
+          "amber",
+          "Amber"
+        ]
+      ]
+    },
+    {
+      "key": "blackLevel",
+      "label": "MT / Black level",
+      "type": "number",
+      "default": 4,
+      "steps": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        12,
+        16
+      ]
+    },
+    {
+      "key": "revFill",
+      "label": "MT / Rev brackets",
+      "type": "choice",
+      "default": "trail",
+      "options": [
+        [
+          "trail",
+          "Pointer with a fading trail"
+        ],
+        [
+          "full",
+          "Filled to the pointer"
+        ],
+        [
+          "pointer",
+          "Pointer only"
+        ]
+      ]
+    },
+    {
+      "key": "frameRate",
+      "label": "MT / Rev brackets' motion",
+      "type": "choice",
+      "default": "30",
+      "reset": 1,
+      "options": [
+        [
+          "60",
+          "60 frames a second"
+        ],
+        [
+          "30",
+          "30 frames a second"
+        ]
+      ]
+    },
+    {
+      "key": "revFeel",
+      "label": "MT / Rev pointers",
+      "type": "choice",
+      "default": "calm",
+      "options": [
+        [
+          "calm",
+          "Calm"
+        ],
+        [
+          "quick",
+          "Quick"
+        ]
+      ]
+    },
+    {
+      "key": "scaleLabels",
+      "label": "MT / Scale numerals",
+      "type": "choice",
+      "default": "both",
+      "options": [
+        [
+          "both",
+          "Both brackets"
+        ],
+        [
+          "left",
+          "Left bracket"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
+    },
+    {
+      "key": "modeTag",
+      "label": "MT / Driving mode in bottom row",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "speed2",
+      "label": "MT / Second speed line",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "mph",
+          "mph"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
+    },
+    {
+      "key": "leftBlock",
+      "label": "MT / Left block",
+      "type": "choice",
+      "default": "tyres",
+      "options": [
+        [
+          "tyres",
+          "Tyre pressures and temperatures"
+        ],
+        [
+          "engine",
+          "Two readouts only"
+        ]
+      ]
+    },
+    {
+      "key": "strip",
+      "label": "MT / Bottom row",
+      "type": "choice",
+      "default": "mtrack",
+      "options": [
+        [
+          "mtrack",
+          "M Track (BMW gear letter open)"
+        ],
+        [
+          "bmw",
+          "BMW's own bottom row"
+        ]
+      ]
+    },
+    {
+      "key": "gearWindowX",
+      "label": "MT / BMW gear letter position (x)",
+      "type": "number",
+      "default": 1380,
+      "steps": [
+        1300,
+        1320,
+        1340,
+        1360,
+        1380,
+        1400,
+        1420,
+        1440,
+        1460,
+        1480,
+        1500
+      ]
+    },
+    {
+      "key": "carBadge",
+      "label": "MT / The car's own badge (shown through)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "badgeWindowX",
+      "label": "MT / Badge window position (x)",
+      "type": "number",
+      "default": 886,
+      "reset": 1,
+      "steps": [
+        846,
+        866,
+        886,
+        906,
+        926
+      ]
+    },
+    {
+      "key": "badgeWindowY",
+      "label": "MT / Badge window position (y)",
+      "type": "number",
+      "default": 64,
+      "reset": 1,
+      "steps": [
+        44,
+        54,
+        64,
+        74,
+        84,
+        94,
+        104,
+        124,
+        144,
+        164
+      ]
+    },
+    {
+      "key": "carHold",
+      "label": "MT / BMW's AUTO H (shown through; the parking brake light always is)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "carSign",
+      "label": "MT / Speed limit sign (left panel when available)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "limSymbol",
+      "label": "MT / LIM ASSIST (left of the tyre pressures)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "accLook",
+      "label": "MT / Cruise control in the tyres' place",
+      "type": "choice",
+      "default": "moving",
+      "options": [
+        [
+          "moving",
+          "On, with motion"
+        ],
+        [
+          "still",
+          "On, still"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
+    },
+    {
+      "key": "carLim",
+      "label": "MT / BMW's own LIM ASSIST (if M Track cannot read it)",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "clock24",
+      "label": "MT / 24-hour clock",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "engineProfile",
+      "label": "MT / Engine",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Automatic (from the car)"
+        ],
+        [
+          "diesel",
+          "Diesel"
+        ],
+        [
+          "petrol",
+          "Petrol"
+        ]
+      ]
+    },
+    {
+      "key": "warnBand",
+      "label": "MT / Amber band below the redline",
+      "type": "number",
+      "default": 0,
+      "steps": [
+        0,
+        300,
+        500,
+        800,
+        1000,
+        1500
+      ],
+      "unit": "rpm",
+      "labels": {
+        "0": "Auto"
+      }
+    },
+    {
+      "key": "coldLimit",
+      "label": "MT / Cold-engine limit",
+      "type": "number",
+      "default": 0,
+      "steps": [
+        0,
+        2500,
+        2750,
+        3000,
+        3250,
+        3500,
+        4000,
+        4500
+      ],
+      "unit": "rpm",
+      "labels": {
+        "0": "Auto"
+      }
+    },
+    {
+      "key": "coldWarmC",
+      "label": "MT / Warm from (oil)",
+      "type": "number",
+      "default": 0,
+      "steps": [
+        0,
+        60,
+        70,
+        80,
+        90,
+        100
+      ],
+      "unit": "°C",
+      "labels": {
+        "0": "Auto"
+      }
+    },
+    {
+      "key": "gearFlash",
+      "label": "MT / Gear turns red at the shift point",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "shiftStyle",
+      "label": "MT / Shift light colours",
+      "type": "choice",
+      "default": "progressive",
+      "options": [
+        [
+          "progressive",
+          "Amber to red"
+        ],
+        [
+          "mono",
+          "White, red at the shift point"
+        ]
+      ]
+    },
+    {
+      "key": "shiftLead",
+      "label": "MT / Light-up lead",
+      "type": "number",
+      "default": 40,
+      "steps": [
+        0,
+        20,
+        40,
+        60,
+        80,
+        120
+      ],
+      "unit": "ms",
+      "labels": {
+        "0": "Off"
+      }
+    },
+    {
+      "key": "bcMode",
+      "label": "MT / BC button",
+      "type": "choice",
+      "default": "mtrack",
+      "options": [
+        [
+          "mtrack",
+          "M Track BC panel"
+        ],
+        [
+          "peek",
+          "Show BMW's BC (peek)"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
+    },
+    {
+      "key": "bcPeekSec",
+      "label": "MT / BC peek duration",
+      "type": "number",
+      "default": 10,
+      "steps": [
+        5,
+        8,
+        10,
+        15,
+        20,
+        30
+      ],
+      "unit": "s"
+    },
+    {
+      "key": "bcPage_setup",
+      "label": "MT / BC page: drive overview",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "bcPage_trip",
+      "label": "MT / BC page: trip average",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "bcPage_range",
+      "label": "MT / BC page: range and fuel",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "bcPage_dist",
+      "label": "MT / BC page: distance and time",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "bcPage_temps",
+      "label": "MT / BC page: temperatures",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "bcPage_performance",
+      "label": "MT / BC page: performance",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "leftTop",
+      "label": "MT / Left block: left / top",
+      "type": "choice",
+      "default": "oil",
+      "options": [
+        [
+          "oil",
+          "Oil temperature"
+        ],
+        [
+          "coolant",
+          "Coolant temperature"
+        ],
+        [
+          "outside",
+          "Outside temperature"
+        ],
+        [
+          "range",
+          "Range"
+        ],
+        [
+          "fuelL",
+          "Fuel (litres)"
+        ],
+        [
+          "consumption",
+          "Average consumption"
+        ],
+        [
+          "avgSpeed",
+          "Average speed"
+        ],
+        [
+          "tripKm",
+          "Trip distance"
+        ],
+        [
+          "tripTime",
+          "Drive time"
+        ],
+        [
+          "none",
+          "Nothing"
+        ]
+      ]
+    },
+    {
+      "key": "leftBottom",
+      "label": "MT / Left block: right / bottom",
+      "type": "choice",
+      "default": "coolant",
+      "options": [
+        [
+          "oil",
+          "Oil temperature"
+        ],
+        [
+          "coolant",
+          "Coolant temperature"
+        ],
+        [
+          "outside",
+          "Outside temperature"
+        ],
+        [
+          "range",
+          "Range"
+        ],
+        [
+          "fuelL",
+          "Fuel (litres)"
+        ],
+        [
+          "consumption",
+          "Average consumption"
+        ],
+        [
+          "avgSpeed",
+          "Average speed"
+        ],
+        [
+          "tripKm",
+          "Trip distance"
+        ],
+        [
+          "tripTime",
+          "Drive time"
+        ],
+        [
+          "none",
+          "Nothing"
+        ]
+      ]
+    },
+    {
+      "key": "rightTop",
+      "label": "MT / Right panel, top (BC panel not in use)",
+      "type": "choice",
+      "default": "consumption",
+      "options": [
+        [
+          "oil",
+          "Oil temperature"
+        ],
+        [
+          "coolant",
+          "Coolant temperature"
+        ],
+        [
+          "outside",
+          "Outside temperature"
+        ],
+        [
+          "range",
+          "Range"
+        ],
+        [
+          "fuelL",
+          "Fuel (litres)"
+        ],
+        [
+          "consumption",
+          "Average consumption"
+        ],
+        [
+          "avgSpeed",
+          "Average speed"
+        ],
+        [
+          "tripKm",
+          "Trip distance"
+        ],
+        [
+          "tripTime",
+          "Drive time"
+        ],
+        [
+          "none",
+          "Nothing"
+        ]
+      ]
+    },
+    {
+      "key": "rightBottom",
+      "label": "MT / Right panel, bottom (BC panel not in use)",
+      "type": "choice",
+      "default": "avgSpeed",
+      "options": [
+        [
+          "oil",
+          "Oil temperature"
+        ],
+        [
+          "coolant",
+          "Coolant temperature"
+        ],
+        [
+          "outside",
+          "Outside temperature"
+        ],
+        [
+          "range",
+          "Range"
+        ],
+        [
+          "fuelL",
+          "Fuel (litres)"
+        ],
+        [
+          "consumption",
+          "Average consumption"
+        ],
+        [
+          "avgSpeed",
+          "Average speed"
+        ],
+        [
+          "tripKm",
+          "Trip distance"
+        ],
+        [
+          "tripTime",
+          "Drive time"
+        ],
+        [
+          "none",
+          "Nothing"
+        ]
+      ]
+    },
+    {
+      "key": "ccGuard",
+      "label": "MT / Check Control messages",
+      "type": "choice",
+      "default": "new",
+      "options": [
+        [
+          "new",
+          "New messages (15 s)"
+        ],
+        [
+          "active",
+          "While any is active"
+        ]
+      ]
+    },
+    {
+      "key": "doorView",
+      "label": "MT / While a door is open",
+      "type": "choice",
+      "default": "window",
+      "reset": 3,
+      "options": [
+        [
+          "window",
+          "BMW's car and bar"
+        ],
+        [
+          "notice",
+          "BMW's car, M Track's bar"
+        ],
+        [
+          "bmw",
+          "BMW's whole display"
+        ],
+        [
+          "bar",
+          "M Track's bar alone"
+        ]
+      ]
+    },
+    {
+      "key": "doorSec",
+      "label": "MT / BMW's car picture stays",
+      "type": "number",
+      "default": 8,
+      "steps": [
+        3,
+        5,
+        8,
+        10,
+        12,
+        15,
+        20,
+        30
+      ],
+      "unit": "s"
+    },
+    {
+      "key": "coldSec",
+      "label": "MT / BMW's cold warning stays",
+      "type": "number",
+      "default": 20,
+      "steps": [
+        5,
+        8,
+        10,
+        12,
+        15,
+        20,
+        30
+      ],
+      "unit": "s"
+    },
+    {
+      "key": "speedTimeout",
+      "label": "MT / Speed signal timeout",
+      "type": "number",
+      "default": 1000,
+      "steps": [
+        500,
+        750,
+        1000,
+        1500,
+        2000,
+        3000
+      ],
+      "unit": "ms"
+    },
+    {
+      "key": "watchdog",
+      "label": "MT / Renderer watchdog",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "preload",
+      "label": "MT / Instant switching (keep loaded)",
+      "type": "bool",
+      "default": true
+    }
+  ]
+}

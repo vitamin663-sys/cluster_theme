@@ -281,12 +281,19 @@ class NskEngine {
             modeSource: s.get('modeSource') === 'manual' ? 'manual' : 'auto',
             manualMode: String(s.get('manualMode') || 'M'),
             indAccent: s.get('indAccent') || 'violet',
-            dayNight: s.get('dayNight') || 'auto',
+            dayNight: ({ on: 'night', off: 'day', auto: 'auto' })[s.get('nightDim')] || s.get('dayNight') || 'auto',
+            nightLevel: this._num('nightLevel', 62) / 100,
+            tankLitres: this._num('tankLitres', 83),
+            speedCal: this._num('speedCal', 0),
+            shiftLights: s.get('shiftLights') !== false,
+            shiftFlash: s.get('shiftFlash') !== false,
+            shiftStart: this._num('shiftStart', 0),
+            shiftPoint: this._num('shiftPoint', 0),
             brightness: this._num('brightness', 100),
-            ceiling: this._num('ceiling', 6500),
-            rpmMax: this._num('rpmMax', 7000),
+            ceiling: Math.min(this._num('rpmMax', 7000) || 7000, this._num('redline', 0) || this._num('ceiling', 6500)),
+            rpmMax: this._num('rpmMax', 7000) || 7000,
             shiftBefore: this._num('shiftBefore', 400),
-            predictive: s.get('predictive') !== false,
+            predictive: s.get('coldEngine') !== false && s.get('predictive') !== false,
             warmup: s.get('warmup') !== false,
             info: s.get('info') !== false && (this.state !== 'on' || this.infoOn),       // turned on while showing: its plates come with the next Show
             design: s.get('design') || 'bold',
@@ -505,6 +512,9 @@ class NskEngine {
         this.cc.hidden();
         this.sig.hiding();                // 0.24.0: the list of BMW's messages is watched only while Neskuchno shows
         try { this.model.giveWay(false); this.model.message(null, true); this.model.mapWindow(false); } catch (e) { /* the model is plain data */ }
+        // Windows test pipes discard queued writes on destroy. Submit teardown as a single batch.
+        const pipe = process.platform === 'win32' && cr && cr.sock && cr.sock.cork ? cr.sock : null;
+        if (pipe) pipe.cork();
         // 0.19.0: the map goes back to its own target before our layers go (a hosted video is under them)
         try { if (cr && this.map.state !== 'off') cr.unhost('map'); } catch (e) { /* gone */ }
         this.map.reset();
@@ -519,6 +529,7 @@ class NskEngine {
             try { this.refs.forEach((r) => { try { cr.drop(r); } catch (e) { /* gone */ } }); } catch (e) { /* gone */ }
             try { Object.keys(this.assetRefs).forEach((k) => { try { cr.drop(this.assetRefs[k]); } catch (e) { /* gone */ } }); } catch (e) { /* gone */ }
             try { cr.removeAllListeners(); cr.on('error', () => {}); } catch (e) { /* gone */ }
+            if (pipe) pipe.uncork();
             try { cr.close(); } catch (e) { /* gone */ }
         }
         this.refs = [];
@@ -884,7 +895,7 @@ class NskEngine {
     /** What the model is stepped with: the signals, the route card's turn (0.9.10) and the vehicle state (0.9.11: the last known one as a number,
      *  null when the state is not known, for the tachometer's OFF / READY). */
     _input() {
-        const i = this.sig.read(), vs = this.vs;
+        const i = require('./cluster_units').display(this.sig.read(), this.settings), vs = this.vs;
         i.route = this.route.read();
         // 0.16.2: how long ago the car sent the rpm and the speed (the bars run through the samples at their own times)
         const ra = this.sig.sig('rpm').age, sa = this.sig.sig('speed').age;

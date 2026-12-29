@@ -30,11 +30,11 @@ test('the kit build (build.py) accepts app.json and produces the package, in a t
     fs.mkdirSync(path.join(tmp, 'oap-sdk'));
     fs.writeFileSync(path.join(tmp, 'oap-sdk', 'index.js'), "'use strict';\n// stands in for BMW's oap-sdk in this TEMPORARY copy only. Never ship.\nthrow new Error('BENCH_STUB oap-sdk');\n");
     fs.writeFileSync(path.join(tmp, 'oap-sdk', 'package.json'), '{"name":"oap-sdk","version":"0.0.0-bench-stub","main":"index.js"}\n');
-    const out = cp.execFileSync('python3', ['-I', path.join(tmp, 'kit/tools/build.py'), 'neskuchno'], { cwd: tmp, encoding: 'utf8' });
+    const out = cp.execFileSync('python3', ['-I', path.join(tmp, 'kit/tools/build.py'), 'cluster_theme'], { cwd: tmp, encoding: 'utf8' });
     const v = H.APP.version;
-    assert.ok(out.indexOf('neskuchno ' + v + ':') >= 0, out);
-    stage = path.join(tmp, 'dist', 'neskuchno');
-    ['neskuchno@' + v + '.mgu', 'neskuchno@' + v + '.tgz'].forEach((f) => assert.ok(fs.existsSync(path.join(tmp, 'dist', f)), f));
+    assert.ok(out.indexOf('cluster_theme ' + v + ':') >= 0, out);
+    stage = path.join(tmp, 'dist', 'cluster_theme');
+    ['cluster_theme@' + v + '.mgu', 'cluster_theme@' + v + '.tgz'].forEach((f) => assert.ok(fs.existsSync(path.join(tmp, 'dist', f)), f));
     const js = fs.readdirSync(path.join(stage, 'source/javascript')).sort();
     ['NOTICE', 'nsk_atlas.js', 'nsk_textfont.js', 'nsk_textfont_m.js', 'nsk_engine.js', 'nsk_model.js', 'nsk_shaders.js', 'nsk_signals.js', 'app.js', 'cluster_render_client.js', 'kit', 'vehicle_state.js'].forEach((f) => assert.ok(js.indexOf(f) >= 0, 'missing ' + f));
     assert.ok(js.indexOf('visible.js') < 0, 'preview-only files do not ship');
@@ -57,7 +57,7 @@ test('the built manifest asks for every interface of app.json as attributes only
     });
     const pkg = JSON.parse(fs.readFileSync(path.join(stage, 'source/package.json'), 'utf8'));
     assert.strictEqual(pkg.mguAppStartType, 'autostart');
-    assert.ok(/^custom$/.test(pkg.author));
+    assert.ok(/^vitamin663-sys$/.test(pkg.author));
 });
 
 test('the built app runs in the stub head unit: starts OFF and draws nothing; Show draws; Hide gives it all back', async () => {
@@ -167,6 +167,44 @@ test('a restart is OFF again whatever happened before (nothing about Show is sto
         const s = JSON.parse(fs.readFileSync(f, 'utf8'));
         Object.keys(s).forEach((k) => assert.ok(!/^(show|shown|visible|on|state)$/i.test(k), 'a stored key that could restore Show: ' + k));
     });
+});
+
+test('Cluster Theme units preserve the source and handle both MPG standards', () => {
+    const display = require('../shared/cluster_units').display;
+    const settings = { get: k => k === 'pressureUnit' ? 'psi' : 'kmL' };
+    const src = { tyres: { FL: 250, FR: null }, pUnit: 'kPa', cons: 8, consUnit: 'l/100km' };
+    const view = display(src, settings);
+    assert.strictEqual(view.cons, 12.5);
+    assert.strictEqual(view.pUnit, 'psi');
+    assert.strictEqual(Math.round(view.tyres.FL), 36);
+    assert.strictEqual(view.tyres.FR, null);
+    assert.strictEqual(src.tyres.FL, 250);
+    assert.strictEqual(src.cons, 8);
+    for (const gal of ['uk', 'us']) {
+        const mpg = { consUnit: 'mpg', consGal: gal, cons: gal === 'uk' ? 28.2480936 : 23.5214583 };
+        assert.strictEqual(Math.round(display(mpg, settings).cons), 10);
+    }
+});
+
+test('M Track Custom starts alone with its own page and shared settings', async () => {
+    const { headUnit } = require(path.join(H.ROOT, 'kit/tools/hu-stub.js'));
+    const dataDir = fs.mkdtempSync(path.join(tmp, 'track-')), log = H.makeLog();
+    let frame;
+    const hu = headUnit(stage, { live: true, dataDir, log, sets: { clusterFamily: 'track', pressureUnit: 'psi' },
+        image: (name, cv) => { frame = cv; return Promise.resolve(); } });
+    delete require.cache[require.resolve(path.join(stage, 'source/javascript/app.js'))];
+    hu.settings.set('clusterFamily', 'track');
+    hu.settings.set('pressureUnit', 'psi');
+    hu.start();
+    await H.sleep(700);
+    assert.ok(hu.ctx.background && hu.ctx.background.pages, log.lines.join(' | '));
+    const eng = hu.ctx.background;
+    try {
+        assert.strictEqual(eng.get('pressureUnit'), 'psi');
+        assert.strictEqual(eng.get('enabled'), false);
+        assert.ok(frame, log.lines.join(' | '));
+        assert.ok(!log.has(/^E /), log.lines.join(' | '));
+    } finally { eng.stop(false); }
 });
 
 run('build.test.js').then((n) => {

@@ -108,7 +108,7 @@ if (require.main === module) {
     build().then((doc) => {
         const f = path.join(ROOT, 'docs', 'BUDGET.md');
         if (process.argv.includes('--check')) {
-            const have = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+            const have = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n') : '';
             // traffic numbers vary a little run to run in the last digit; compare everything but the traffic table
             const strip = (t) => t.replace(/\n## Traffic[\s\S]*?\n## Memory/, '\n## Memory');
             if (strip(have) !== strip(doc)) { console.log('docs/BUDGET.md is out of date: run node tools/make_budget_doc.js'); process.exit(1); }

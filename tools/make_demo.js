@@ -64,7 +64,7 @@ const data = {
     textm: Object.assign(packed({ w: textfontM.w, h: textfontM.h, bytes: textfontM.bytes }), { line: textfontM.line, sdf: textfontM.sdf, glyphs: textfontM.glyphs }),
     hood: hood, hoodStep: 8,
     bottom: 652,
-    version: JSON.parse(read('apps/neskuchno/app.json')).version,
+    version: JSON.parse(read('apps/cluster_theme/app.json')).version,
 };
 
 const json = JSON.stringify(data).replace(/</g, '\\u003c');            // nothing in it can close the script element

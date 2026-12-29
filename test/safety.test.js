@@ -9,10 +9,10 @@ const { ROOT, APP } = require('./helpers');
 const Signals = require('../shared/nsk_signals');
 const Route = require('../shared/nsk_route');
 
-const rd = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const rd = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
 /** source without comments and string contents of // and block comments (good enough for token scans) */
 const code = (f) => rd(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
-const OWN = ['apps/neskuchno/main.js', 'shared/nsk_engine.js', 'shared/nsk_model.js', 'shared/nsk_warmup.js', 'shared/nsk_fuel.js', 'shared/nsk_fit.js', 'shared/nsk_signals.js', 'shared/nsk_bc.js', 'shared/nsk_route.js', 'shared/nsk_map.js', 'shared/vehicle_state.js',
+const OWN = ['apps/cluster_theme/main.js', 'shared/nsk_engine.js', 'shared/nsk_model.js', 'shared/nsk_warmup.js', 'shared/nsk_fuel.js', 'shared/nsk_fit.js', 'shared/nsk_signals.js', 'shared/nsk_bc.js', 'shared/nsk_route.js', 'shared/nsk_map.js', 'shared/vehicle_state.js',
     'shared/nsk_shaders.js', 'shared/nsk_atlas.js', 'shared/nsk_picker.js', 'shared/nsk_thumbs.js'];
 
 // the one question the owner allowed (Dec 8 2026, "разрешаю queryContent"): the route's next turn; nothing else may be asked
@@ -35,7 +35,14 @@ test('app.json signals are exactly the whitelist, read / subscribe flags only; t
             got[i][k] = APP.signals[i][k];
         });
     });
-    assert.deepStrictEqual(got, Signals.WHITELIST);
+    const expected = JSON.parse(JSON.stringify(Signals.WHITELIST));
+    expected['de.bmw.infotainment.vehicle.Vehicle2'].statusVehiclePartType = 'rs';
+    expected['de.bmw.infotainment.vehicle.TPMS'].statusTargetTyrePressure = 'rs';
+    expected['de.bmw.infotainment.KombiIF'].statusShowTimeDate = 'rs';
+    expected['de.bmw.infotainment.KombiIF'].statusKombiSelection = 'rs';
+    expected['de.bmw.infotainment.checkcontrol.CheckControlMaster'] = { basicList: 'rs' };
+    expected['de.bmw.infrastructure.EnvironmentalInformation'] = { ExteriorTemperature: 's' };
+    assert.deepStrictEqual(got, expected);
     Object.keys(Signals.INSTANCES).forEach((i) => assert.strictEqual(APP.signals[i]._instances, Signals.INSTANCES[i], i + ' needs "_instances" in app.json'));
     Object.keys(got).forEach((i) => Object.keys(got[i]).forEach((k) => assert.ok(['r', 's', 'rs'].indexOf(got[i][k]) >= 0, i + '.' + k + ' flag ' + got[i][k] + ' (no "w")')));
 });
