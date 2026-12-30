@@ -312,4 +312,20 @@ test('custom BC order, dots, theme return, fixed page and restart', () => {
     assert.strictEqual(h.nextPage(), null);
 });
 
+test('More settings affect only the selected look', () => {
+    const themeOptions = { M:{boost:false}, ID8M:{power:false}, HORIZON:{trip:false},
+        POKER:{pressure:false}, AMBER:{widget:false}, CURVE:{widget:false}, ID8:{route:false} };
+    const look = manualMode => mk({manualMode, themeOptions});
+    assert.strictEqual(look('M').info().wr4.text, '');
+    assert.deepStrictEqual(txt(look('ID8M'),['mCoolL','mOilL']),['','']);
+    assert.strictEqual(look('HORIZON')._hzTripCard(),false);
+    assert.deepStrictEqual(txt(look('POKER'),['tFL','tFR','tRL','tRR','wr6']),['','','','','']);
+    for (const mode of ['AMBER','CURVE']) {
+        const m = look(mode);
+        assert.strictEqual(m._pageGroup(m.to.key),null);
+        assert.strictEqual(m._option('route'),true);
+    }
+    assert.strictEqual(look('ID8')._option('route'),false);
+});
+
 run('bc.test.js').then((n) => process.exit(n ? 1 : 0));

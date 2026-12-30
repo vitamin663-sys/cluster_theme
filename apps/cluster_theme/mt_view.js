@@ -238,6 +238,18 @@ function accLight(run, bars) {
     return Math.round((end + r - run * (end + 2 * r)) * 10) / 10;
 }
 
+// Keep stored X offsets relative to the old 144 px opening. At 1.10x zoom
+// the top RPM labels reach x=742 and x=1178. Only trim the side at risk.
+function badgeRect(x, y, max) {
+    const b = C.CAR.badgeWindow;
+    const top = num(y) ? y : b.y;
+    const left = b.x + (num(x) ? x - b.settingOriginX : 0);
+    const inset = top >= 124 || max === 7000 ? 710 : 744;
+    const start = Math.max(inset, left);
+    const end = Math.min(C.PANEL.w - inset, left + b.w);
+    return { x: start, y: top, w: Math.max(0, end - start), h: b.h };
+}
+
 function build(input) {
     const get = input.get, t = input.t, sc = input.sc, pal = palette(get);
     const bright = clamp((num(get('brightness')) ? get('brightness') : 100) / 100, 0.3, 1) *
@@ -297,8 +309,7 @@ function build(input) {
     U.bg = {
         u_rect: [0, 0, C.PANEL.w, C.PANEL.h], u_bright: [bright], u_base: [black, black, black * 1.15],
         u_line: pal.silver, u_gearWin: dwin(strip, { x: gx, y: gw.y, w: gw.w, h: gw.h }), u_strip: [strip ? 1 : 0],
-        u_badgeWin: dwin(get('carBadge') !== false, { x: num(get('badgeWindowX')) ? get('badgeWindowX') : bw.x,
-            y: num(get('badgeWindowY')) ? get('badgeWindowY') : bw.y, w: bw.w, h: bw.h }),
+        u_badgeWin: dwin(get('carBadge') !== false, badgeRect(get('badgeWindowX'), get('badgeWindowY'), sc.max)),
         u_holdWin: dwin(get('carHold') !== false, hw),
         // BMW's red (P) parking-brake light is a warning light: its window is always open
         u_parkWin: dwin(true, pw),
@@ -521,4 +532,4 @@ function build(input) {
     return { uniforms: U, texts: TX, show, bright };
 }
 
-module.exports = { EFFECTS, TEXTS, TEXT, STRIP_TEXTS: STRIP_TEXTS.map((t) => t.name), build, motion, cells, gearGlyphs, textRect, palette, STACK };
+module.exports = { badgeRect, EFFECTS, TEXTS, TEXT, STRIP_TEXTS: STRIP_TEXTS.map((t) => t.name), build, motion, cells, gearGlyphs, textRect, palette, STACK };

@@ -1,5 +1,6 @@
 'use strict';
 const modes = require('./mt_modes');
+const catalog = require('./idv_catalog');
 const tiles = require('./nsk_picker');
 const { widgetProfile, parsePages } = require('./nsk_model');
 const { trackProfile, PAGE_ORDER } = require('./mt_bc');
@@ -7,11 +8,24 @@ const trackNames = { setup: 'Drive overview', trip: 'Trip average', range: 'Rang
     dist: 'Distance and time', temps: 'Temperatures', performance: 'Performance' };
 const widgetGroups = { M: 'm', ID8: 'info', ID8M: 'id8m', CURVE: 'curve', AMBER: 'amber', HORIZON: 'hz', POKER: 'pk' };
 const widgetNames = { trip: 'Trip', media: 'Now playing', cons: 'Consumption', tyres: 'Tyres', gauges: 'Gauges', off: 'Blank page' };
+const extras = {
+    M: [['boost','Boost gauge','Show the boost bar, scale, icon and reading below oil temperature.']],
+    ID8: [['page:off','Blank page','Include an empty page in the BC rotation.']],
+    ID8M: [['power','Power and torque','Show both gauges and readings next to the rev counter.']],
+    CURVE: [['widget','Centre widget','Show the BC pages in the centre of the cluster.']],
+    AMBER: [['widget','Right dial widget','Show the BC pages inside the right dial.']],
+    HORIZON: [['mapWindow','Map window','Use the left panel for the phone map when available.'],
+        ['trip','Left trip card','Show trip information when no map or route is active.']],
+    POKER: [['page:gauges','Three gauges','Include oil temperature, boost and coolant on one BC page.'],
+        ['pressure','Tyre pressure row','Show the four fixed tyre pressure readings.']],
+    'g12-chicane': [['page:map','Navigation map','Add Map to the BC rotation and display it in the centre.']]
+};
 const themes = tiles.LOOKS.filter(t => t.id !== 'AUTO').map(t => ({
     id: t.id, name: t.name, pixels: () => tiles.pictures()[t.id]
 }));
 themes.unshift({ id: 'mtrack', name: 'M Track Custom',
     pixels: () => require('zlib').inflateSync(Buffer.from(require('./mt_thumb'), 'base64')) });
+themes.push(...catalog.themes);
 const rows = modes.SLOTS.map(s => [modes.KEY[s], modes.LABEL[s]]);
 rows.push(['modeFallback', 'NO MODE SIGNAL']);
 const white = '#f4f8ff', blue = '#67c7ff', muted = '#9db1c9', dark = '#080e17';
@@ -46,16 +60,58 @@ class Gallery {
         if (this.settings.get('clusterFamily') !== 'auto') this.settings.set('clusterFamily', 'auto');
         this.kick();
     }
+    moreSettings(cv, t, image, profile, save) {
+        const options = this.settings.get('themeOptions') || {};
+        const values = options[t.id] || {};
+        const choices = [
+            ['route','Route guidance',t.id === 'g12-chicane' ? 'Show the next turn and distance above the BC pages.' :
+                'Show the next turn from CarPlay or BMW navigation.']
+        ].concat(extras[t.id] || []);
+        button(cv, 32, 46, 178, 51, '<  BC widgets', 'moreBack', () => { this.more = false; this.kick(); });
+        label(cv, t.name + ' settings', 232, 82, 27, white);
+        label(cv, 'MORE SETTINGS', 586, 81, 19, blue);
+        cv.roundRect(32, 112, 502, 390, 14, '#141f30');
+        image(t, 43, 125, 480);
+        label(cv, t.name, 56, 355, 31, white);
+        label(cv, 'Saved automatically for this theme', 56, 400, 20, muted);
+        label(cv, 'Default BC page', 56, 464, 19, muted);
+        label(cv, (t.names || widgetNames)[profile.start] || 'None', 509, 464, 20, blue, 'right');
+        choices.forEach(([key,title,desc],index) => {
+            const y = 112 + index * 105;
+            const page = key.startsWith('page:') ? key.slice(5) : '';
+            const on = page ? profile.enabled.includes(page) : key === 'mapWindow' ?
+                this.settings.get('mapWindow') === true : values[key] !== undefined ? values[key] :
+                key !== 'route' || this.settings.get('route') !== false;
+            const locked = page && on && profile.enabled.length === 1;
+            cv.roundRect(560,y,1008,95,12,'#141f30');
+            label(cv,title,586,y+37,24,white);
+            label(cv,locked ? 'Enable another BC page first.' : desc,586,y+71,18,muted);
+            if (locked) label(cv,'ON',1464,y+55,20,blue,'center');
+            else button(cv,1385,y+20,157,54,on ? 'ON' : 'OFF','option:'+key,()=>{
+                if (page) return save({off:profile.order.filter(k=>k===page ? on : !profile.enabled.includes(k))});
+                if (key === 'mapWindow') this.settings.set('mapWindow',!on);
+                else this.settings.set('themeOptions',Object.assign({},options,{
+                    [t.id]: Object.assign({},values,{[key]:!on})
+                }));
+                this.kick();
+            },on);
+        });
+        if (t.id === 'HORIZON' || t.id === 'g12-chicane') {
+            label(cv,'Map source required: Maps on cluster or CarPlay Map Mirror.',585,463,19,blue);
+            label(cv,'Experimental. Test while parked.',585,491,17,muted);
+        }
+    }
     widgetSettings(cv, t, image) {
-        const g = widgetGroups[t.id], settings = this.settings;
-        const mt = t.id === 'mtrack', names = mt ? trackNames : widgetNames;
+        const imported = catalog.findTheme(t.id);
+        const g = imported ? t.id : widgetGroups[t.id], settings = this.settings;
+        const mt = t.id === 'mtrack', names = mt ? trackNames : imported ? imported.names : widgetNames;
         const profiles = settings.get('bcWidgets') || {};
         const raw = profiles[g] || { last: parsePages(settings.get('bcPage'))[g] };
-        const p = mt ? trackProfile(k => settings.get(k)) : widgetProfile(g, raw);
+        const p = mt ? trackProfile(k => settings.get(k)) : widgetProfile(g, raw, imported && imported.pages);
         const save = changes => {
             const next = Object.assign({ order: p.order, off: p.order.filter(id => !p.enabled.includes(id)),
                 start: p.start, remember: p.remember, last: p.last }, changes);
-            const valid = widgetProfile(g, next, mt ? PAGE_ORDER : undefined);
+            const valid = widgetProfile(g, next, mt ? PAGE_ORDER : imported && imported.pages);
             next.start = valid.start;
             next.last = valid.remember ? valid.last : valid.start;
             if (mt) {
@@ -68,6 +124,7 @@ class Gallery {
             } else settings.set('bcWidgets', Object.assign({}, profiles, { [g]: next }));
             this.kick();
         };
+        if (this.more) return this.moreSettings(cv,t,image,p,save);
         button(cv, 32, 49, 178, 46, '<  Modes', 'modes', () => { this.editing = false; this.kick(); });
         label(cv, t.name + ' settings', 235, 82, 28, white);
         label(cv, 'BC WIDGETS', 585, 81, 19, blue);
@@ -82,10 +139,10 @@ class Gallery {
         button(cv, 385, 370, 125, 46, p.remember ? 'ON' : 'OFF', 'remember',
             () => save({ remember: !p.remember }), p.remember);
         if (mt && this.openTrack) button(cv, 54, 438, 458, 48, 'More settings', 'more', () => this.openTrack('preview'));
-        else label(cv, p.remember ? 'Resume the last page when returning.' : 'Open the default page when returning.', 54, 466, 19, muted);
+        else button(cv, 54, 438, 458, 48, 'More settings', 'more', () => { this.more = true; this.kick(); });
         p.order.forEach((id, i) => {
-            const y = 112 + i * (mt ? 56 : 66), on = p.enabled.includes(id), start = p.start === id;
-            cv.roundRect(560, y, 1008, mt ? 53 : 60, 10, start ? '#113351' : '#141f30');
+            const y = 112 + i * (p.order.length > 5 ? 56 : 66), on = p.enabled.includes(id), start = p.start === id;
+            cv.roundRect(560, y, 1008, p.order.length > 5 ? 53 : 60, 10, start ? '#113351' : '#141f30');
             label(cv, String(i + 1), 585, y + 38, 20, muted);
             label(cv, names[id], 630, y + 38, 23, on ? white : muted);
             const move = delta => {
@@ -165,7 +222,7 @@ class Gallery {
                 label(cv, (this.page + 1) + ' / ' + pages, 688, 78, 20, white, 'center');
                 button(cv, 745, 49, 100, 44, 'Next', 'next', () => move(1));
             }
-            label(cv, tiles.fit(cv, status || 'Select a theme to assign driving modes', 19, pages > 1 ? 181 : 524, 'bold'), 315, 79, 19, muted);
+            label(cv, tiles.fit(cv, status || (pages > 1 ? 'Select a theme' : 'Select a theme to assign driving modes'), 19, pages > 1 ? 181 : 524, 'bold'), 315, 79, 19, muted);
             themes.slice(this.page * 8, this.page * 8 + 8).forEach((item, i) => {
                 const c = cell(i), n = count(item);
                 cv.roundRect(c.x, c.y, c.w, c.h, 14, '#141f30');
@@ -184,7 +241,7 @@ class Gallery {
         label(cv, 'Assigned to ' + count(t) + ' of ' + rows.length + ' slots', 55, 384, 20, blue);
         label(cv, 'Disable restores the BMW cluster.', 55, 419, 19, muted);
         if (t.id === 'mtrack') button(cv, 54, 438, 458, 48, 'M Track settings', 'trackSettings', () => { this.editing = true; this.kick(); });
-        else if (widgetGroups[t.id]) button(cv, 54, 438, 458, 48, t.name + ' settings', 'widgets', () => { this.editing = true; this.kick(); });
+        else if (widgetGroups[t.id] || catalog.findTheme(t.id)) button(cv, 54, 438, 458, 48, t.name + ' settings', 'widgets', () => { this.editing = true; this.kick(); });
         label(cv, 'DRIVING MODE', 582, 82, 18, muted);
         label(cv, 'CURRENT THEME', 888, 82, 18, muted);
         rows.forEach(([key, title], i) => {

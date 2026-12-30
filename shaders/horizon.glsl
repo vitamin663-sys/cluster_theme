@@ -69,6 +69,7 @@ vec4 road(vec2 p) {
 // scale with quarter ticks under it; the oil's warm mark across its bar. The right wing's one (0.22.0, on its page) drawn the same, its mark at
 // the average
 vec4 wing(vec2 p) {
+    if (p.x < 960.0 && p.y >= 345.0 && u_wb.y < -1.5) return vec4(0.0);
     vec4 a = vec4(0.0);
     float two = step(345.0, p.y), r = step(960.0, p.x), f = mix(mix(u_wb.x, u_wb.y, two), u_wa.y, r), fx = max(f, 0.0) * 217.8, m = mix(mix(u_wb.w, -1.0, two), u_wa.z, r);
     vec2 e = p - vec2(199.0 + 1285.0 * r, 286.2 + 119.2 * two - 12.4 * r);

@@ -27,7 +27,7 @@ const CAR = {
      * KOMBI under the panel: left open so it shows through, as the gear letter does. From a photo of the G21's own
      * Sport display (Dec 2026); the test pattern outlines it in cyan, the settings move it.
      */
-    badgeWindow: { x: 886, y: 64, w: 144, h: 70, fade: 10 },
+    badgeWindow: { x: 744, y: 64, w: 432, h: 70, fade: 10, settingOriginX: 886 },
     /**
      * BMW's Auto Hold (green AUTO H) and parking brake / hold (P) indicators, drawn by the KOMBI at the top right: left
      * open so they show through, as two windows, because BMW's rev-counter rim runs under AUTO H and left of the (P)

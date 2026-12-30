@@ -1,13 +1,15 @@
 # Cluster Theme
 
-**Status: 0.26.0, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+**Status: 0.27.0, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
 
 Install cluster_theme through MGU Store. Disable other cluster apps and their automatic startup first. Test only when parked. See docs/PARKED_TEST_PLAN.md for the original themes. No on-car verification of this fork.
 
+- More settings provides theme-specific controls. Chicane adds a central BC Map page using the Horizon map host. A separate map source is required.
+- Chicane by Raslin777 is on gallery page 2. See [IDV7 import and limits](docs/IDV7.md) for the CC BY 4.0 source, changes and supported Studio features.
 - Open Driving modes next to Common settings to review all assignments and disable individual modes. Disabled entries use BMW original.
 - Select a theme, then Apply for each driving mode. Disable restores BMW original for that row. All modes and the no-signal fallback default to BMW original. Assignments enable By driving mode. On systems without interactive images use All settings > Cluster selection > By driving mode and the Look / entries.
 - Use the gallery switch or App ON / App OFF across themes. App OFF restores BMW original and suspends automatic display across restarts until App ON succeeds. The settings remain accessible. More settings opens Theme preview directly. Show automatically when drive-ready is off by default. Changes take effect without restarting. Signal readiness and warning checks can delay display.
-- Select a theme and open its settings. All eight themes each save their own BC page order, enabled pages, default and last-page preference. Leave one page enabled to pin it. Turning off memory restores the default on theme entry. For the seven original themes enable Info and BC button in All settings. M Track uses its six BC pages when More settings > BC layout > BC button is set to M Track BC panel. Use Common settings on the gallery for shared controls including units, tank size, brightness, RPM and shift lights.
+- Select a theme and open its settings. All nine themes save their own BC page order, enabled pages, default and last-page preference. Leave one page enabled to pin it. Turning off memory restores the default on theme entry. For the seven original themes enable Info and BC button in All settings. M Track uses its six BC pages when More settings > BC layout > BC button is set to M Track BC panel. Use Common settings on the gallery for shared controls including units, tank size, brightness, RPM and shift lights.
 - Unprefixed settings apply across compatible layouts. These include brightness, night dimming, pressure and economy units, speed calibration, tank litres (default 83, set your own capacity), RPM scale and redline, cold-engine limits and shift cues. A layout without a given gauge keeps its own design. Fixed dial markings retain their original scales.
 - NSK and MT labels identify family-specific controls. The original map and route cards stay with Neskuchno. M Track keeps its own BC layout and diagnostics. Set fuel tank size before using fuel gauges. The app has its own settings file.
 

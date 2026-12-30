@@ -101,7 +101,7 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
     await H.waitFor(() => mock.liveLayers().length === want, 2000, want + ' layers at the service');
     assert.strictEqual(mock.fonts.size, 2, 'the info block\'s font and the M font');
     const PK = require(path.join(stage, 'source/javascript/gallery.js'));
-    await H.waitFor(() => lastFrame && lastFrame.w === 1600 && PK.themes.every((t, i) => {
+    await H.waitFor(() => lastFrame && lastFrame.w === 1600 && PK.themes.slice(0, 8).every((t, i) => {
         const c = PK.cell(i);
         for (let y = 15; y < 140; y += 3) for (let x = 14; x < 355; x += 3)
             if (lastFrame.d[((c.y + y) * 1600 + c.x + x) * 4] > 150) return true;
@@ -205,6 +205,27 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
         mode(4); mode(1);
         assert.strictEqual(eng.track.pages.current(), 'trip');
         mode(4);
+        hu.settings.set('modeComfort', 'g12-chicane');
+        await H.waitFor(() => eng.idv && eng.state === 'on' && mock.liveLayers().length === 1, 4000, 'Chicane on cluster');
+        assert.strictEqual(eng.owner, 'g12-chicane');
+        await H.waitFor(() => mock.layers.get(eng.idv.ref).uniforms.u_light, 2000, 'Chicane uniforms');
+        assert.strictEqual(eng.idv.page, 'trip');
+        eng._bcPress(90, 'test');
+        assert.strictEqual(eng.idv.page, 'cons');
+        hu.settings.set('bcWidgets', { 'g12-chicane': { start: 'tyres', remember: false, off: ['temps', 'media'] } });
+        assert.strictEqual(eng.idv.page, 'tyres');
+        eng._bcPress(90, 'test');
+        assert.strictEqual(eng.idv.page, 'map');
+        const source = mock.mapSource();
+        const frames = setInterval(() => source.frame(), 80);
+        try {
+            await H.waitFor(() => eng.map.open() && mock.layers.get(eng.idv.ref).uniforms.u_map[2] > 0, 4000, 'Chicane map');
+            eng._bcPress(90, 'test');
+            await H.waitFor(() => !mock.hosted && !mock.layers.get(eng.idv.ref).uniforms.u_map[2], 2000, 'Chicane unhost');
+        } finally { clearInterval(frames); }
+        assert.strictEqual(eng.idv.page, 'trip');
+        hu.settings.set('brightness', 80);
+        await H.waitFor(() => mock.layers.get(eng.idv.ref).uniforms.u_light[0] === 0.8, 2000, 'Chicane brightness');
         hu.settings.set('modeComfort', 'factory');
         assert.strictEqual(eng.owner, 'factory');
         assert.strictEqual(eng.cr, null);
@@ -276,6 +297,27 @@ test('M Track Custom shares the controller and starts hidden with its own page',
     try {
         const lib = n => require(path.join(stage, 'source/javascript', n));
         const page = new (lib('mt_page').Page)(hu.ctx, eng.track);
+        const G = lib('mt_geom'), sheets = lib('mt_sheets'), V = lib('mt_view');
+        const window = () => eng.track.previewModel().view.uniforms.bg.u_badgeWin;
+        assert.deepStrictEqual(window(), [744, 64, 432, 70]);
+        hu.settings.set('carBadge', false);
+        assert.deepStrictEqual(window(), [0, 0, 0, 0]);
+        hu.settings.set('carBadge', true);
+        for (const max of [6000, 7000, 8000]) {
+            const marks = [];
+            for (const side of [-1, 1]) {
+                const { rect, sheet } = sheets.bracketSheet(side, { max });
+                sheet.data.forEach((alpha, i) => {
+                    if (alpha) marks.push(G.toPanel(G.zoomOf('centre'), rect.x + i % rect.w, rect.y + Math.floor(i / rect.w)));
+                });
+            }
+            const steps = key => H.APP.settings.find(s => s.key === key).steps;
+            for (const y of steps('badgeWindowY')) for (const x of steps('badgeWindowX')) {
+                const b = V.badgeRect(x, y, max);
+                assert.ok(b.y === y && b.h === 70 && b.w <= 432 && b.w >= 392);
+                assert.ok(marks.every(([px, py]) => py < y - 2 || py >= y + 72 || px < b.x - 2 || px >= b.x + b.w + 1));
+            }
+        }
         const { Recorder } = lib('kit/record');
         const common = new Recorder(1600, 520);
         page.goTab('common');
@@ -298,6 +340,40 @@ test('M Track Custom shares the controller and starts hidden with its own page',
         assert.ok(frame, log.lines.join(' | '));
         assert.ok(!log.has(/^E /), log.lines.join(' | '));
     } finally { eng.stop(false); }
+});
+
+test('Chicane: metric readings, bounded gauges, BC memory, incremental updates', () => {
+    const lib = n => require(path.join(stage, 'source/javascript', n));
+    const adapter = lib('idv_catalog').findTheme('g12-chicane');
+    const { Scene } = lib('idv7');
+    const values = { speedCal: 2, tankLitres: 52, shiftLights: false };
+    const settings = { get:k=>values[k], set:(k,v)=>{ values[k]=v; } };
+    const s = new Scene(adapter, settings);
+    const input = { speed: 100, fuel: 39, oil: 100, rpm: 3000, cons: 7.5, consUnit: 'L/100km',
+        clock: new Date(2026, 0, 1, 9, 41), modeName: 'SPORT' };
+    s.update(input);
+    assert.strictEqual(s.cache.speed.value, '102');
+    assert.strictEqual(s.cache.clock.value, '09:41');
+    assert.strictEqual(s.fill[s.bars.findIndex(b => b.id === 'fuel-1')], 0.5);
+    assert.ok(s.fill.every(v=>v>=0 && v<=1));
+    s.update(input);
+    assert.strictEqual(s.regions.length, 0);
+    s.next(); s.next();
+    assert.strictEqual(s.page,'tyres');
+    assert.strictEqual(new Scene(adapter, settings).page,'tyres');
+    s.update(input);
+    assert.strictEqual(s.regions.length, 1);
+    settings.set('bcWidgets', { 'g12-chicane': { start:'media', remember:false, off:['tyres','temps'] } });
+    s.refresh(false);
+    assert.strictEqual(s.page,'media');
+    s.next();
+    assert.strictEqual(s.page,'map');
+    s.next();
+    assert.strictEqual(s.page,'trip');
+    s.update({ speed: null, rpm: null, fuel:null, oil:null });
+    assert.strictEqual(s.cache.speed.value,'--');
+    assert.ok(s.fill.every(v=>v===0));
+    assert.throws(()=>require('../tools/import_idv7').compile({ schemaVersion:2 }), /unsupported display/);
 });
 
 test('gallery: original defaults, assignments, disable, back and overflow', () => {
@@ -355,9 +431,13 @@ test('gallery: original defaults, assignments, disable, back and overflow', () =
     assert.strictEqual(data.mtWidgets.remember, false);
     hit('modes');
     hit('back');
-    for (const t of themes.filter(t => t.id !== 'mtrack')) {
+    for (const t of themes.slice(1, 8)) {
         hit('look:' + t.id);
         hit('widgets');
+        hit('more');
+        hit('option:route');
+        assert.strictEqual(data.themeOptions[t.id].route,false);
+        hit('moreBack');
         hit('default:cons');
         hit('toggle:media');
         hit('up:cons');
@@ -376,6 +456,25 @@ test('gallery: original defaults, assignments, disable, back and overflow', () =
     assert.strictEqual(data.bcWidgets.amber.start, 'cons');
     hit('modes');
     hit('back');
+    hit('next');
+    hit('look:g12-chicane');
+    hit('apply:modeAdaptive');
+    assert.strictEqual(data.modeAdaptive, 'g12-chicane');
+    hit('widgets');
+    hit('more');
+    hit('option:page:map');
+    assert.deepStrictEqual(data.bcWidgets['g12-chicane'].off, ['map']);
+    hit('option:page:map');
+    hit('moreBack');
+    hit('default:tyres');
+    hit('up:tyres');
+    hit('toggle:media');
+    hit('remember');
+    assert.strictEqual(data.bcWidgets['g12-chicane'].order[1], 'tyres');
+    assert.deepStrictEqual(data.bcWidgets['g12-chicane'].off, ['media']);
+    hit('modes');
+    hit('back');
+    hit('prev');
     themes.push(Object.assign({}, themes[0], { id: 'future' }));
     try {
         hit('next');

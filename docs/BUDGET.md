@@ -11,8 +11,8 @@ KOMBI's real limits are unknown; the marks below are other people's cars (see th
 | Layers (one connection) | **64**: 15 effect layers and 49 text layers (the info block, the scales' numerals, the readings of M and of the 0.9.0 looks; without text layers (no info plates, no hexa, no horizon): 6) | brief: at most 64, aim 24. cluster-render 0.8+: 64 per client / 96 in all. An older cluster-render allowed 8 per client (confirmed on a car, Nov 5 2026, per the tach-styles bench notes); text layers need 0.8.11, and 0.8.18 is wanted anyway |
 | Assets | **4** (glyph atlas, grain tile, the two text fonts' atlases) and 2 fonts | brief: at most 15. cluster-render: 16 per client / 32 in all, 8 fonts per client |
 | Pixel memory | **3.84 MiB** (1024.0 KiB + 64.0 KiB + 186.0 KiB + 694.0 KiB, each asset counted twice) | 16 MiB for every image of every client together |
-| Largest shader source | 6456 bytes | 65 536 bytes per shader (cluster-render) |
-| Largest inlined token count | **2944** | Neskuchno margin 7900 (8748 held on a G01; 8724 crashed another car) |
+| Largest shader source | 6506 bytes | 65 536 bytes per shader (cluster-render) |
+| Largest inlined token count | **2962** | Neskuchno margin 7900 (8748 held on a G01; 8724 crashed another car) |
 | Most texture reads in one shader | **8** | Neskuchno margin 20 (32 held, 38 restarted a KOMBI) |
 | Most uniform vectors in one shader | **20** declared | Neskuchno margin 20; cluster-render: 32 uniforms per layer |
 
@@ -26,7 +26,7 @@ KOMBI's real limits are unknown; the marks below are other people's cars (see th
 | 1 | mside | mside | 458, 80, 1004, 566 | 41 % | 4889 |
 | 2 | mgauge | mgauge | 0, 63, 1920, 589 | 82 % | 5365 |
 | 3 | hexa | hexa | 74, 56, 1772, 596 | 76 % | 4896 |
-| 4 | horizon | horizon | 0, 180, 1920, 472 | 66 % | 5243 |
+| 4 | horizon | horizon | 0, 180, 1920, 472 | 66 % | 5315 |
 | 5 | isport | isport | 4, 98, 1316, 544 | 52 % | 4847 |
 | 6 | isrev | isrev | 1140, 104, 700, 546 | 28 % | 4334 |
 | 7 | isgauge | isgauge | 820, 344, 1012, 270 | 20 % | 4593 |
@@ -36,7 +36,7 @@ KOMBI's real limits are unknown; the marks below are other people's cars (see th
 | 11 | route | route | 125, 229, 134, 134 | 1 % | 4374 |
 | 12 | read | read | 292, 199, 910, 263 | 17 % | 4105 |
 | 13 | gear | gear | 905, 252, 671, 147 | 7 % | 4274 |
-| 14 | shift | shift | 0, 14, 1920, 638 | 89 % | 6456 |
+| 14 | shift | shift | 0, 14, 1920, 638 | 89 % | 6506 |
 | 15 | assist | assist | 95, 58, 1730, 584 | 73 % | 4821 |
 | 16 | msg | msg | 472, 556, 762, 164 | 9 % | 5132 |
 
@@ -50,7 +50,7 @@ KOMBI's real limits are unknown; the marks below are other people's cars (see th
 | mside | 2737 | 0 | 13 / 13 | 1125 | under every Neskuchno margin |
 | mgauge | 2794 | 0 | 11 / 11 | 2286 | under every Neskuchno margin |
 | hexa | 2756 | 0 | 17 / 17 | 2106 | under every Neskuchno margin |
-| horizon | 2917 | 0 | 9 / 9 | 1912 | under every Neskuchno margin |
+| horizon | 2946 | 0 | 9 / 9 | 1931 | under every Neskuchno margin |
 | isport | 2920 | 0 | 13 / 13 | 1512 | under every Neskuchno margin |
 | isrev | 2652 | 0 | 10 / 10 | 733 | under every Neskuchno margin |
 | isgauge | 2506 | 0 | 9 / 9 | 495 | under every Neskuchno margin |
@@ -60,7 +60,7 @@ KOMBI's real limits are unknown; the marks below are other people's cars (see th
 | route | 2530 | 0 | 11 / 11 | 33 | under every Neskuchno margin |
 | read | 2431 | 6 | 18 / 16 | 421 | under every Neskuchno margin |
 | gear | 2429 | 8 | 20 / 19 | 173 | under every Neskuchno margin |
-| shift | 2944 | 0 | 19 / 19 | 2609 | under every Neskuchno margin |
+| shift | 2962 | 0 | 19 / 19 | 2625 | under every Neskuchno margin |
 | assist | 2706 | 0 | 11 / 11 | 1978 | under every Neskuchno margin |
 | msg | 2432 | 4 | 15 / 14 | 220 | under every Neskuchno margin |
 

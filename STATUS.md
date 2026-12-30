@@ -1,3 +1,7 @@
+Dec 30 2026 (0.27.0, Chicane and theme settings, bench only)
+
+Nine themes including Chicane, per-theme More settings, central BC map hosting in Chicane and a wider M Track Custom badge. On-car verification is pending.
+
 Dec 30 2026 (0.26.0, driving mode assignments, bench only)
 
 The gallery lists eight themes. Driving modes shows all saved assignments and can restore BMW original per mode. New installs use BMW original throughout. The main switch can suspend automatic display across restarts. Each theme has its own BC order, enabled pages, default and last-page preference. Common settings control shared units and display preferences. On-car verification is pending.

@@ -130,7 +130,7 @@ mgu.run({
                 const status = !eng ? 'Engine unavailable' : eng.state === 'failed' ? eng.reason :
                     eng.state === 'connecting' ? 'Connecting...' :
                     eng.state === 'on' ? (eng.owner === 'factory' ? 'BMW original  /  No custom theme assigned to this mode' :
-                        eng.owner === 'mtrack' ? 'M Track Custom' : eng.model.mode) :
+                        eng.owner === 'mtrack' ? 'M Track Custom' : eng.idv ? eng.idv.adapter.name : eng.model.mode) :
                     note || (eng.powerOn() ? 'Waiting for drive-ready' : ctx.settings.get('appOff') ?
                         'BMW original  /  Automatic display paused' : '');
                 gallery.draw(cv, setImage, status);

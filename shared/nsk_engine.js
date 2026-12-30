@@ -215,7 +215,7 @@ class NskEngine {
         this.ccAside = false;
         // 0.9.10: the route's turns are asked for only while a route runs, Neskuchno shows with its info block and the setting wants the card
         this.route = new Route({ signals: ctx.signals, log: this.log }, { now: this.now, routing: () => this.sig.routing(),
-            wanted: () => this.state === 'on' && this.infoOn && this.settings.get('route') !== false, why: () => this.sig.routeWhy() });
+            wanted: () => this.state === 'on' && this._routeWanted(), why: () => this.sig.routeWhy() });
         // 0.19.0: the map window: asks cluster-render for the map target's video under our layers, and gives it back
         this.map = new MapWindow({ log: this.log, now: this.now,
             host: (r) => (this.cr ? this.cr.host('panel', { target: 'map', x: r[0], y: r[1], w: r[2], h: r[3], shown: true }) : false),
@@ -275,6 +275,8 @@ class NskEngine {
 
     _num(key, dflt) { const v = Number(this.settings.get(key)); return isFinite(v) ? v : dflt; }
 
+    _routeWanted() { return this.infoOn && this.model._option('route', this.settings.get('route') !== false); }
+
     _modelCfg() {
         const s = this.settings;
         return {
@@ -298,6 +300,7 @@ class NskEngine {
             info: s.get('info') !== false && (this.state !== 'on' || this.infoOn),       // turned on while showing: its plates come with the next Show
             design: s.get('design') || 'bold',
             bcButton: s.get('bcButton') !== false,          // 0.9.4: the BC button turns the widgets' pages
+            themeOptions: s.get('themeOptions') || {},
             bcWidgets: s.get('bcWidgets'),
             bcPage: String(s.get('bcPage') || ''),          // each widget's page, as the last press left it (not a setting of the settings screen)
             route: s.get('route') !== false,                // 0.9.10: the route card in the widgets during a route
@@ -645,6 +648,24 @@ class NskEngine {
     _infoWanted(cr) { return this.settings.get('info') !== false && !!cr.texts; }
 
     // ------------------------------------------------------------------------------------------ scene
+    _startPanelTimers(cr) {
+        if (this._deadmanWanted()) this._armDeadman(true);
+        else { this.deadman.user = true; this.log.info('the render-side deadman is off in the settings'); }
+        this.state = 'on';
+        this.reason = 'Showing';
+        this._autoOn();                 // 0.17.0: an automatic Show's layers are up: the guard watches it
+        this.last = this.now();
+        this.timer = this._every(() => this._tick(), this.tickMs);
+        // (0.19.0: asked for whatever the settings say: the map window needs it, and may be turned on while showing)
+        {
+            cr.on('status', (text) => this._onStatus(cr, text));
+            this.unanswered = 0;
+            this.answered = false;
+            this.statusTimer = this._every(() => this._askStatus(), STATUS_MS);
+            this._askStatus();              // at once: a pop-up of BMW's may be up already
+        }
+    }
+
     _build(cr) {
         this.deadman = { ok: true, armed: false };       // a new connection: asked for again
         this.infoOn = this._infoWanted(cr);
@@ -682,21 +703,7 @@ class NskEngine {
         if (this.textOn && !this._buildInfo(cr)) return undefined;
         if (!this.liveHandoff) this._startup();
         this.liveHandoff = false;
-        if (this._deadmanWanted()) this._armDeadman(true);
-        else { this.deadman.user = true; this.log.info('the render-side deadman is off in the settings'); }
-        this.state = 'on';
-        this.reason = 'Showing';
-        this._autoOn();                 // 0.17.0: an automatic Show's layers are up: the guard watches it
-        this.last = this.now();
-        this.timer = this._every(() => this._tick(), this.tickMs);
-        // (0.19.0: asked for whatever the settings say: the map window needs it, and may be turned on while showing)
-        {
-            cr.on('status', (text) => this._onStatus(cr, text));
-            this.unanswered = 0;
-            this.answered = false;
-            this.statusTimer = this._every(() => this._askStatus(), STATUS_MS);
-            this._askStatus();              // at once: a pop-up of BMW's may be up already
-        }
+        this._startPanelTimers(cr);
         this.log.info('Neskuchno on the cluster: ' + this.layers.length + ' layers, 2 assets' + (this.textOn ? ', ' + this.texts.length + ' text layers and 2 fonts' : ', no text layers (the service draws none)')
             + (this.infoOn ? ', the info block' : ', no info block (' + (this.settings.get('info') === false ? 'off in the settings' : 'the service draws no text layers') + ')') + ', mode ' + this.model.mode);
     }

@@ -36,6 +36,7 @@ const vec3 GLA = vec3(1.0, 0.56, 0.3), FLA = vec3(1.0, 0.86, 0.7), LIA = vec3(0.
 // M's icons over the bars in its left wing (0.21.0; the horizon layer's bars; shared/nsk_model.js's MW.icon): an oil can with a thermometer; a
 // turbocharger (its housing, its outlet and inlet, eight blades)
 float icons(vec2 p) {
+    if (u_sl.y > 0.5 && p.y >= 317.0) return 0.0;
     float two = step(317.0, p.y);
     vec2 o = p - vec2(222.0, 257.0 + 119.0 * two);
     float r = length(o), oil = min(min(abs(sdBox(o - vec2(-3.0, 7.0), vec2(12.0, 5.5), 2.0)), abs(o.y - 10.0 + 0.6 * o.x) * 0.86 + 9.0 * step(5.5, abs(o.x - 14.5))) - 1.1, max(abs(o.x + 3.0) - 1.5, abs(o.y + 5.0) - 11.0));

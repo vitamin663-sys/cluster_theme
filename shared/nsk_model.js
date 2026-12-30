@@ -1969,7 +1969,7 @@ class NskModel {
                 u.u_rh = [IS.hair[1], IS.hair[2], 0, 0];
                 // 0.14.0: the power's and the torque's bars: their shares of the most (in hundredths, live; -1: no value: the empty track), their middles' y
                 const sh = (v, top) => (isNum(v) ? Math.round(clamp(v / top, 0, 1) * 100) / 100 : -1);
-                u.u_pw = [sh(psOf(i.torque, i.rpm), IS_PW.hp), sh(i.torque, IS_PW.nm), IS_PW.bar[0], IS_PW.bar[1]];
+                u.u_pw = !this._option("power") ? [-1,-1,-100,-100] : [sh(psOf(i.torque, i.rpm), IS_PW.hp), sh(i.torque, IS_PW.nm), IS_PW.bar[0], IS_PW.bar[1]];
             } else if (layer === 'isgauge') {
                 const g = (j, f) => [IS.gauge[j][0], IS.gauge[j][1], IS.gauge[j][2], f];
                 u.u_g0 = g(0, isSeg(isCoolF(i.coolant, V.coolOk)));
@@ -2039,7 +2039,7 @@ class NskModel {
             // 0.22.0: the current consumption's in its right wing, on its page: its share, a mark at the average
             const use = this._mCons();
             u.u_wa = [L.ms, use ? this.now.share : -1, use ? shareOf(this.in.cons, this.in.consUnit) : -1, use ? 1 : 0];
-            u.u_wb = !L.ms ? [-1, -1, 1, -1] : [fr(this.in.oil, MW.oil, V.oilOk), fr(this.in.boost, MW.boost, true), fr(OIL_HOT, MW.oil, true), this._warmOn() ? fr(this.oilReady(), MW.oil, true) : -1];
+            u.u_wb = !L.ms ? [-1, -1, 1, -1] : [fr(this.in.oil, MW.oil, V.oilOk), this._option('boost') ? fr(this.in.boost, MW.boost, true) : -2, fr(OIL_HOT, MW.oil, true), this._warmOn() ? fr(this.oilReady(), MW.oil, true) : -1];
             if (!hz) return { u_box: u.u_box, u_t: L.ln || L.ms ? u.u_t : [0, 0, 0, 0], u_hz: [0, -1, 1, 0], u_lv: u.u_lv, u_wa: u.u_wa, u_wb: u.u_wb };
             const pw = this.pw, R = HZ.row, f = (v, j, ok) => (ok && isNum(v) ? clamp((v - R.lo[j]) / (R.hi[j] - R.lo[j]), 0, 1) : -1);
             u.u_mp = this._mapOpen() ? HZ_MAP.slice() : [0, 0, 0, 0];      // 0.19.0: the dawn's glow stays off the map
@@ -2148,7 +2148,7 @@ class NskModel {
             // M's rail between the gear and the speed (the layer's name: COMFORT's shift lights, until Dec 5 2026; their code went in 0.19.1)
             const sb = lay.shift, i = this.in;
             u.u_sb = [sb.x, sb.y, sb.w, sb.h];
-            u.u_sl = [this.textLayers ? 1 : 0, 0, sb.a, 0];      // (0.21.0: the icons over the left wing's bars, with their numbers)
+            u.u_sl = [this.textLayers ? 1 : 0, this._option("boost") ? 0 : 1, sb.a, 0];      // (0.21.0: the icons over the left wing's bars, with their numbers)
             const T = seenTh((k) => k.lay.shift.a > 0.01);
             u.u_c2 = c4(mixC(scaleC(T.plateHi, 0.9), T.ink, clamp(sb.line, 0, 1)), 1);
             // 0.12.0, AMBER's dials in the same layer (M's rail fades with its alpha, sb.a): the speed's and the rpm's places on their scales (knots;
@@ -2172,8 +2172,8 @@ class NskModel {
             u.u_c1 = c4(this.to.key === 'hz' || this.to.key === 'pk' ? th.zoneC : th.accent, 0.9);         // HORIZON's and POKER's dots their own colour
             u.u_r0 = IL.cards[0].slice(); u.u_r1 = IL.cards[1].slice(); u.u_r2 = IL.cards[2].slice();
             u.u_ik = IL.car.slice();
-            if (this.to.key === 'pk') u.u_ik[3] *= this._swap();          // (0.24.0: on the way to their other place)
-            u.u_i1 = [10, this._infoShown() ? 1 : 0, D.rim, dA];
+            if (this.to.key === 'pk') u.u_ik[3] *= this._option('pressure') ? this._swap() : 0;          // (0.24.0: on the way to their other place)
+            u.u_i1 = [10, this._infoShown() && this._option("widget") ? 1 : 0, D.rim, dA];
             u.u_iv = [IS.car[0], IS.car[1], this.to.key === 'id8m' && this._isCar() ? L.is : 0, 0];      // 0.20.0: ID8 SPORT's whole car, coming with its plate in a change to it
             const dk = g ? this._dotsOf(g) : null;
             u.u_pg = g ? [IL.dots[0], IL.dots[1], dk.n, dk.k] : [0, 0, 1, 0];
@@ -2234,16 +2234,20 @@ class NskModel {
     // ---- 0.9.4, the BC button's pages
     /** The widget group whose pages the look shows (info, m, id8m, curve ...), or null: no pages without the info block, the text layers or the
      *  BC button's setting (each widget then shows its first page). */
-    _pageGroup(key) { return this.textLayers && this._infoShown() && this.cfg.bcButton !== false ? PAGE_GROUP[key] || null : null; }
+    _option(key, fallback = true) {
+        const local = (this.cfg.themeOptions || {})[this.mode] || {};
+        return local[key] === undefined ? fallback : local[key] !== false;
+    }
+    _pageGroup(key) { return this._option('widget') && this.textLayers && this._infoShown() && this.cfg.bcButton !== false ? PAGE_GROUP[key] || null : null; }
     /** 0.9.10: the widget group a look has (info, m, id8m, curve ...), whatever the BC button's setting: the route card needs the text layers and the
      *  info block only. */
     _widgetGroup(key) { return this.textLayers && this._infoShown() ? PAGE_GROUP[key] || null : null; }
     /** 0.9.10: a route runs and its turns can be read (shared/nsk_route.js), the setting wants the card and the widgets can show it. */
-    _routeActive() { return this.cfg.route !== false && !!(this.in.route && this.in.route.active) && this.textLayers && this._infoShown(); }
+    _routeActive() { return this._option('route', this.cfg.route !== false) && !!(this.in.route && this.in.route.active) && this.textLayers && this._infoShown(); }
     /** Whether a look shows the route card now: in its own place while a route runs (0.12.2 AMBER's; 0.17.0 every look's). */
     _routeCard(key) { return !!this._widgetGroup(key) && this._routeActive() && !this._mapOpen(); }      // (0.19.0: the map in its place)
     /** 0.17.3: HORIZON's trip card on the left (0.17.2's range card's places): its widget shown and no route card in its place. */
-    _hzTripCard() { return this.to.key === 'hz' && !!this._widgetGroup('hz') && !this._routeActive() && !this._mapOpen(); }
+    _hzTripCard() { return this._option('trip') && this.to.key === 'hz' && !!this._widgetGroup('hz') && !this._routeActive() && !this._mapOpen(); }
     /** The page a look's widget shows, or null (no pages: the look's own layout). */
     _page(key) {
         const g = this._pageGroup(key);
@@ -2327,7 +2331,7 @@ class NskModel {
     /** 0.20.0, ID8 SPORT's car with its tyres (0.14.0: a page of the widget; without pages the first one's): the info block on. */
     _isCar() { return this._infoShown() && (this._page('id8m') || PAGES.id8m[0]) === 'tyres'; }
     /** 0.10.0, CURVE's song cover: on its now playing page while a song plays (the info block on). */
-    _cvCover() { const p = this._page('curve'); return this._infoShown() && (p === null || p === 'media') && typeof this.in.title === 'string' && !!this.in.title; }
+    _cvCover() { const p = this._page('curve'); return this._option('widget') && this._infoShown() && (p === null || p === 'media') && typeof this.in.title === 'string' && !!this.in.title; }
 
     /** The text layers: the info block's in the look's layout (the same twelve keys in every layout), then the scales' numerals (the look's
      *  own places), M's text keys, the drive label's, the assistants' and the seven wr (each look's own). */
@@ -2589,7 +2593,7 @@ class NskModel {
             const k = n % SCALE.n, rev = n >= SCALE.n || twin;           // a rev counter's numeral (M: both scales)
             if (mScale && k % 2 === 1 && k < SCALE.n - 1) {               // M: the left wing's bars' scales (start, middle, end)
                 const r = n >= SCALE.n ? MW.boost : MW.oil, v = r[0] + (r[1] - r[0]) * (k - 1) / 4;
-                t[key] = !scaleOn ? '' : n >= SCALE.n ? v.toFixed(1) : String(v);
+                t[key] = !scaleOn || (n >= SCALE.n && !this._option('boost')) ? '' : n >= SCALE.n ? v.toFixed(1) : String(v);
                 return;
             }
             if (mScale) {                                                  // M: the even thousands under the scale's top, and the top (sn7, rn7)
@@ -2646,7 +2650,7 @@ class NskModel {
             t.mOilL = !shown ? '' : { media: 'NOW PLAYING', cons: 'CONSUMPTION', tyres: tyreLbl }[pg] || 'TRIP';
         }
         if (tk === 'id8m' || tk === 'curve') t.mCoolL = t.mCoolV = t.mOilL = t.mOilV = '';      // ID8 SPORT: the gauges' labels are scale keys; CURVE: none
-        if (tk === 'id8m') {                          // 0.14.0: ID8 SPORT's power (PS) and torque (Nm), whole, from 0 (none while the engine brakes); a dash without
+        if (tk === 'id8m' && this._option('power')) {                          // 0.14.0: ID8 SPORT's power (PS) and torque (Nm), whole, from 0 (none while the engine brakes); a dash without
             // (or past 999, more than this engine gives either way: the torque's raw limit, 1500 Nm, times a high rpm could make one)
             const pw = this.pw, n = (v) => (isNum(v) && v < 999.5 ? sq(String(Math.max(0, Math.round(v)))) : DASH);
             t.mCoolL = 'POWER \u00b7 hp'; t.mCoolV = n(pw && pw.ps);
@@ -2697,7 +2701,7 @@ class NskModel {
             else { t.lbl0 = tripTm + ' h'; t.val0 = tripKm + ' km'; t.lbl1 = '\u00d8 ' + avgS + ' ' + spU; }
             if (scaleOn) {                            // the fuel's litres inside the left arc, the arcs' words, the boost over its bar
                 t.wr0 = isNum(i.fuel) ? String(Math.round(i.fuel)) : DASH; t.wr1 = 'L'; t.wr2 = 'FUEL'; t.wr3 = 'COOLANT';
-                t.wr4 = (isNum(i.boost) ? this._boost() : DASH) + ' bar';
+                t.wr4 = !this._option('boost') ? '' : (isNum(i.boost) ? this._boost() : DASH) + ' bar';
             }
         }
         if (isBar) {                                  // ID8 SPORT (Dec 6 2026): the widget (0.14.0: in the plate; the tyres one of its pages), RPM x 1000
@@ -2727,6 +2731,8 @@ class NskModel {
             t[rk[3]] = '\u00d8 ' + avgS + ' ' + spU;      // (0.23.0: the average consumption is on the consumption's page, as in every look)
         }
         if (pkOn) { t.bstL = settled ? mt(word || 'x1000 rpm') : ''; t.bstV = pkG ? (isNum(i.boost) ? mt(this._boost()) : DASH) : ''; t.drv = mt(this._cvDrv()); }     // 0.16.0: POKER's rpm unit, the card's corner letter, the drive mode      // 0.15.0: HORIZON's rpm unit, READY / OFF; the gear's number
+        if ((cvOn || lnOn) && !this._option('widget')) clear(INFO_KEYS);
+        if (pkOn && !this._option('pressure')) clear(['tFL','tFR','tRL','tRR','wr6']);
         if (this._routeCard(this.to.key)) {           // 0.9.10, the route card: the turn in its four keys, none of them a page's (0.17.0: in every look)
             const wg = this._widgetGroup(this.to.key), rk = ROUTE_KEYS[wg], tn = (i.route && i.route.turn) || null;
             const cut = (k, x) => Array.from(String(x || '')).slice(0, KEY_MAX[k] || 16).join('');
