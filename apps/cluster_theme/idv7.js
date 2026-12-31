@@ -41,6 +41,8 @@ function shader(bars) {
     });
     lines.push('vec4 a=texture2D(u_art,v_uv); rgb=mix(rgb,a.rgb,a.a);',
         'vec2 inside=step(u_map.xy,v_uv)-step(u_map.zw,v_uv);',
+        'vec2 panel=v_uv*vec2('+box.w+'.,'+box.h+'.)+vec2('+box.x+'.,'+box.y+'.);',
+        'if(u_light.z>0.5 && panel.x>=690. && panel.x<1280. && panel.y>=584.){gl_FragColor=vec4(0.);return;}',
         'gl_FragColor=vec4(rgb*u_light.x,u_a*u_light.y*(1.-inside.x*inside.y)); }');
     return lines.join('\n');
 }
@@ -135,7 +137,7 @@ class Scene {
         this.regions = [];
         this.sent = {};
     }
-    send(visible, brightness) {
+    send(visible, brightness, nativeBar) {
         const cr = this.cr, r = this.ref;
         if (this.regions.length && !cr.pixels(this.asset,this.regions.map(x=>x.rect),Buffer.concat(this.regions.map(x=>x.bytes))))
             throw Error('IDV7 frame rejected');
@@ -146,7 +148,7 @@ class Scene {
         };
         const [x,y,w,h] = this.mapWindow || [box.x,box.y,0,0];
         uniform('u_map',[(x-box.x)/box.w,(y-box.y)/box.h,(x+w-box.x)/box.w,(y+h-box.y)/box.h]);
-        uniform('u_light',[brightness,visible ? 1 : 0,0,0]);
+        uniform('u_light',[brightness,visible ? 1 : 0,nativeBar ? 1 : 0,0]);
         for (let i=0;i<this.fill.length;i+=4) uniform('u_b'+(i/4),this.fill.slice(i,i+4).concat([0,0,0]).slice(0,4));
     }
     // Software preview uses the same prepared artwork and normalised fills.

@@ -1,3 +1,7 @@
+Dec 31 2026 (0.28.0, shared display settings and theme switching, bench only)
+
+Added BMW notification and assisted driving display choices, Back and Home navigation, and brake indicator signal handling. M Track Custom reuses the active renderer connection in both directions with Neskuchno and Chicane. On-car verification is pending.
+
 Dec 30 2026 (0.27.0, Chicane and theme settings, bench only)
 
 Nine themes including Chicane, per-theme More settings, central BC map hosting in Chicane and a wider M Track Custom badge. On-car verification is pending.

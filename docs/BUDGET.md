@@ -11,8 +11,8 @@ KOMBI's real limits are unknown; the marks below are other people's cars (see th
 | Layers (one connection) | **64**: 15 effect layers and 49 text layers (the info block, the scales' numerals, the readings of M and of the 0.9.0 looks; without text layers (no info plates, no hexa, no horizon): 6) | brief: at most 64, aim 24. cluster-render 0.8+: 64 per client / 96 in all. An older cluster-render allowed 8 per client (confirmed on a car, Nov 5 2026, per the tach-styles bench notes); text layers need 0.8.11, and 0.8.18 is wanted anyway |
 | Assets | **4** (glyph atlas, grain tile, the two text fonts' atlases) and 2 fonts | brief: at most 15. cluster-render: 16 per client / 32 in all, 8 fonts per client |
 | Pixel memory | **3.84 MiB** (1024.0 KiB + 64.0 KiB + 186.0 KiB + 694.0 KiB, each asset counted twice) | 16 MiB for every image of every client together |
-| Largest shader source | 6506 bytes | 65 536 bytes per shader (cluster-render) |
-| Largest inlined token count | **2962** | Neskuchno margin 7900 (8748 held on a G01; 8724 crashed another car) |
+| Largest shader source | 6610 bytes | 65 536 bytes per shader (cluster-render) |
+| Largest inlined token count | **2998** | Neskuchno margin 7900 (8748 held on a G01; 8724 crashed another car) |
 | Most texture reads in one shader | **8** | Neskuchno margin 20 (32 held, 38 restarted a KOMBI) |
 | Most uniform vectors in one shader | **20** declared | Neskuchno margin 20; cluster-render: 32 uniforms per layer |
 
@@ -22,23 +22,23 @@ KOMBI's real limits are unknown; the marks below are other people's cars (see th
 
 | z | Layer | Shader | Largest rectangle x,y,w,h | Share of the panel | Layer bytes (JS source) |
 |---|---|---|---|---|---|
-| 0 | bg | bg | 0, 0, 1920, 652 | 91 % | 5689 |
-| 1 | mside | mside | 458, 80, 1004, 566 | 41 % | 4889 |
-| 2 | mgauge | mgauge | 0, 63, 1920, 589 | 82 % | 5365 |
-| 3 | hexa | hexa | 74, 56, 1772, 596 | 76 % | 4896 |
-| 4 | horizon | horizon | 0, 180, 1920, 472 | 66 % | 5315 |
-| 5 | isport | isport | 4, 98, 1316, 544 | 52 % | 4847 |
-| 6 | isrev | isrev | 1140, 104, 700, 546 | 28 % | 4334 |
-| 7 | isgauge | isgauge | 820, 344, 1012, 270 | 20 % | 4593 |
-| 8 | curve | curve | 0, 60, 1920, 592 | 82 % | 4964 |
-| 9 | info | info | 315, 154, 216, 380 | 6 % | 4809 |
-| 10 | temps | temps | 186, 244, 1394, 345 | 35 % | 4188 |
-| 11 | route | route | 125, 229, 134, 134 | 1 % | 4374 |
-| 12 | read | read | 292, 199, 910, 263 | 17 % | 4105 |
-| 13 | gear | gear | 905, 252, 671, 147 | 7 % | 4274 |
-| 14 | shift | shift | 0, 14, 1920, 638 | 89 % | 6506 |
-| 15 | assist | assist | 95, 58, 1730, 584 | 73 % | 4821 |
-| 16 | msg | msg | 472, 556, 762, 164 | 9 % | 5132 |
+| 0 | bg | bg | 0, 0, 1920, 652 | 91 % | 5820 |
+| 1 | mside | mside | 458, 80, 1004, 566 | 41 % | 5020 |
+| 2 | mgauge | mgauge | 0, 63, 1920, 589 | 82 % | 5496 |
+| 3 | hexa | hexa | 74, 56, 1772, 596 | 76 % | 5027 |
+| 4 | horizon | horizon | 0, 180, 1920, 472 | 66 % | 5446 |
+| 5 | isport | isport | 4, 98, 1316, 544 | 52 % | 4978 |
+| 6 | isrev | isrev | 1140, 104, 700, 546 | 28 % | 4465 |
+| 7 | isgauge | isgauge | 820, 344, 1012, 270 | 20 % | 4724 |
+| 8 | curve | curve | 0, 60, 1920, 592 | 82 % | 5095 |
+| 9 | info | info | 315, 154, 216, 380 | 6 % | 4940 |
+| 10 | temps | temps | 186, 244, 1394, 345 | 35 % | 4319 |
+| 11 | route | route | 125, 229, 134, 134 | 1 % | 4505 |
+| 12 | read | read | 292, 199, 910, 263 | 17 % | 4236 |
+| 13 | gear | gear | 905, 252, 671, 147 | 7 % | 4405 |
+| 14 | shift | shift | 0, 14, 1920, 638 | 89 % | 6610 |
+| 15 | assist | assist | 95, 58, 1730, 584 | 73 % | 4952 |
+| 16 | msg | msg | 472, 556, 762, 164 | 9 % | 5263 |
 
 `read` and `gear` are made only without text layers, the layers `msg`, `mgauge`, `hexa` ... only with them. No layer reaches y = 652, so BMW's bottom strip is never painted, with one exception (0.24.0): while a message of BMW's shows, the `msg` layer covers the lower half of BMW's own message box there (`test/engine.test.js`, `test/model.test.js`, `test/zones.test.js`).
 
@@ -46,23 +46,23 @@ KOMBI's real limits are unknown; the marks below are other people's cars (see th
 
 | Layer | Tokens | Texture reads | Uniform vectors (declared / packed) | Loop load at the largest rectangle | Status |
 |---|---|---|---|---|---|
-| bg | 2875 | 1 | 10 / 9 | 2603 | under every Neskuchno margin |
-| mside | 2737 | 0 | 13 / 13 | 1125 | under every Neskuchno margin |
-| mgauge | 2794 | 0 | 11 / 11 | 2286 | under every Neskuchno margin |
-| hexa | 2756 | 0 | 17 / 17 | 2106 | under every Neskuchno margin |
-| horizon | 2946 | 0 | 9 / 9 | 1931 | under every Neskuchno margin |
-| isport | 2920 | 0 | 13 / 13 | 1512 | under every Neskuchno margin |
-| isrev | 2652 | 0 | 10 / 10 | 733 | under every Neskuchno margin |
-| isgauge | 2506 | 0 | 9 / 9 | 495 | under every Neskuchno margin |
-| curve | 2871 | 0 | 11 / 11 | 2361 | under every Neskuchno margin |
-| info | 2874 | 0 | 12 / 12 | 171 | under every Neskuchno margin |
-| temps | 2734 | 6 | 20 / 19 | 951 | under every Neskuchno margin |
-| route | 2530 | 0 | 11 / 11 | 33 | under every Neskuchno margin |
-| read | 2431 | 6 | 18 / 16 | 421 | under every Neskuchno margin |
-| gear | 2429 | 8 | 20 / 19 | 173 | under every Neskuchno margin |
-| shift | 2962 | 0 | 19 / 19 | 2625 | under every Neskuchno margin |
-| assist | 2706 | 0 | 11 / 11 | 1978 | under every Neskuchno margin |
-| msg | 2432 | 4 | 15 / 14 | 220 | under every Neskuchno margin |
+| bg | 2919 | 1 | 10 / 9 | 2643 | under every Neskuchno margin |
+| mside | 2781 | 0 | 13 / 13 | 1143 | under every Neskuchno margin |
+| mgauge | 2838 | 0 | 11 / 11 | 2322 | under every Neskuchno margin |
+| hexa | 2800 | 0 | 17 / 17 | 2139 | under every Neskuchno margin |
+| horizon | 2990 | 0 | 9 / 9 | 1960 | under every Neskuchno margin |
+| isport | 2964 | 0 | 13 / 13 | 1535 | under every Neskuchno margin |
+| isrev | 2696 | 0 | 10 / 10 | 745 | under every Neskuchno margin |
+| isgauge | 2550 | 0 | 9 / 9 | 504 | under every Neskuchno margin |
+| curve | 2915 | 0 | 11 / 11 | 2397 | under every Neskuchno margin |
+| info | 2918 | 0 | 12 / 12 | 173 | under every Neskuchno margin |
+| temps | 2778 | 6 | 20 / 19 | 966 | under every Neskuchno margin |
+| route | 2574 | 0 | 11 / 11 | 33 | under every Neskuchno margin |
+| read | 2475 | 6 | 18 / 16 | 428 | under every Neskuchno margin |
+| gear | 2473 | 8 | 20 / 19 | 176 | under every Neskuchno margin |
+| shift | 2998 | 0 | 19 / 19 | 2657 | under every Neskuchno margin |
+| assist | 2750 | 0 | 11 / 11 | 2010 | under every Neskuchno margin |
+| msg | 2476 | 4 | 15 / 14 | 224 | under every Neskuchno margin |
 
 Tokens count every function inlined into `main`, loops once, object-like macros expanded. The ribbon shader (`dial`, layers `dial_l` and `dial_r`; 2990 tokens at the end) went in 0.9.6: no look drew it after SPORT went.
 The shaders were compiled by Chrome's ANGLE (SwiftShader, GLSL ES 1.00) in `tools/render.py`; glslangValidator was not installed here.

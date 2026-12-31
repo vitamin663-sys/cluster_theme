@@ -274,7 +274,7 @@ function build(input) {
     // 5: the same after 2: BMW's own bar stays, through a window along its lip (CAR.doorWindow.bar); it is also where
     // BMW's display warns that it is 3 °C or colder (cold)
     const im = input.message || {}, cold = !im.doors && im.cold === true;
-    const doorStyle = im.doors || cold ? { window: 2, notice: 3, after: 4, bmwbar: 5 }[im.view] || 0 : 0, doorView = doorStyle === 2 || doorStyle === 3, notice = doorStyle === 3 || doorStyle === 4;
+    const doorStyle = im.view === 'native' ? 6 : im.doors || cold ? { window: 2, notice: 3, after: 4, bmwbar: 5 }[im.view] || 0 : 0, doorView = doorStyle === 2 || doorStyle === 3, notice = doorStyle === 3 || doorStyle === 4;
 
     // background: black, BMW's gear letter open, the side blocks' hairlines and the tyre symbol
     const bw = C.CAR.badgeWindow;

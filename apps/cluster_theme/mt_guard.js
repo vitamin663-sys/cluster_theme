@@ -26,6 +26,7 @@ const REASONS = {
     quarantine: 'The cluster renderer has paused M Track until the next drive',
     layerError: 'The cluster refused part of the theme',
     restore: 'BMW display restored (until you resume or change mode)',
+    assist: 'BMW assisted driving view',
     cc: 'A Check Control message: BMW\'s display has priority',
     door: 'A door is open: BMW\'s display',
     ahead: 'BMW warns about the car ahead: BMW\'s display',
@@ -78,6 +79,7 @@ function vehicleBlocker(s, now) {
     if (s.restore) return 'restore';
     if (s.demo && s.moving) return 'demoMoving';
     if (s.ccActive) return 'cc';
+    if (s.assist) return 'assist';
     if (s.warnAhead) return 'ahead';
     if (s.doorMoving) return 'door';
     if (s.ccWaiting) return 'ccSignal';

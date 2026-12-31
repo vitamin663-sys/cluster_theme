@@ -53,7 +53,7 @@ const TABS = [
     ['preview', 'Theme preview'], ['look', 'Appearance'], ['rpm', 'RPM'], ['shift', 'Shift lights'],
     ['bc', 'BC layout'], ['modes', '< BC widgets'], ['diag', 'Diagnostics'],
 ];
-const COMMON_KEYS = ['autoShow', 'brightness', 'nightDim', 'nightLevel', 'speedCal', 'pressureUnit', 'consumptionUnit', 'tankLitres', 'rpmMax', 'redline', 'coldEngine', 'shiftLights', 'shiftStart', 'shiftPoint', 'shiftFlash'];
+const COMMON_KEYS = ['notificationMode', 'assistView', 'autoShow', 'brightness', 'nightDim', 'nightLevel', 'speedCal', 'pressureUnit', 'consumptionUnit', 'tankLitres', 'rpmMax', 'redline', 'coldEngine', 'shiftLights', 'shiftStart', 'shiftPoint', 'shiftFlash'];
 const LOOK_KEYS = ['palette', 'blackLevel', 'revFill', 'frameRate', 'revFeel', 'scaleLabels', 'modeTag', 'speed2', 'strip', 'gearWindowX', 'carBadge', 'badgeWindowX', 'badgeWindowY', 'carHold', 'carSign', 'limSymbol', 'accLook', 'carLim', 'clock24'];
 const RPM_KEYS = ['engineProfile', 'warnBand', 'coldLimit', 'coldWarmC'];
 const SHIFT_KEYS = ['gearFlash', 'shiftStyle', 'shiftLead'];
@@ -68,6 +68,7 @@ class Page {
     constructor(ctx, eng) {
         this.ctx = ctx; this.eng = eng;
         this.tab = 'preview';
+        this.history = [];
         this.box = null;           // the sheet open over the page
         this.overlay = null;       // { mode, page, title, lines }: what it lists (Diagnostics > Car signals)
         this.note = '';
@@ -91,11 +92,31 @@ class Page {
         this.kick();
     }
     kick() { if (this.loop && this.loop.kick) this.loop.kick(); }
-    goTab(id) { if (id === 'common' || TABS.some((t) => t[0] === id)) { this.closeBox(); this.tab = id; this.kick(); } }
+    goTab(id, initial) {
+        if (id !== 'common' && !TABS.some(t => t[0] === id)) return;
+        this.closeBox();
+        if (initial) this.history = [];
+        else if (this.tab !== id) {
+            this.history.push(this.tab);
+            if (this.history.length > 32) this.history.shift();
+        }
+        this.tab = id;
+        this.kick();
+    }
+    back() {
+        if (!this.history.length) return this.backToThemes();
+        this.tab = this.history.pop();
+        this.kick();
+    }
     get(k) { return this.ctx.settings.get(k); }
     set(k, v) { this.ctx.settings.set(k, v); this.kick(); }
     flash(msg) { this.note = msg; this.noteAt = mono(); this.kick(); }
-    item(k) { return this.ctx.settings.item ? this.ctx.settings.item(k) : null; }
+    item(k) {
+        // Preserve the existing boolean in saved profiles and All settings.
+        if (k === 'assistView') return { label: 'ACC / Driving Assistant', type: 'choice',
+            options: [[true, 'Full screen'], [false, 'Keep custom']] };
+        return this.ctx.settings.item ? this.ctx.settings.item(k) : null;
+    }
     display(k) { return this.ctx.settings.display ? this.ctx.settings.display(k) : String(this.get(k)); }
 
     /* ---------------- drawing ---------------- */
@@ -108,6 +129,7 @@ class Page {
         if (st && st.demo) badges.push({ text: 'DEMO', color: COL.accent });
         badges.push(st && st.showing ? { text: 'M TRACK ON THE CLUSTER', color: COL.green } : { text: 'BMW CLUSTER', color: COL.dim });
         this.draw(cv, st, badges);
+        if (this.header) this.header(cv);
         return ctx.ui.image('MAIN_GFX', cv);
     }
     /** The page: its header with the badges (a sheet has the kit's), the rail, the tab shown and a note. */
@@ -211,7 +233,7 @@ class Page {
             cv.text(tb[1], x + 20, y + 29, 19, sel ? '#ffffff' : COL.text, { font: sel ? 'bold' : 'label', literal: true });
             const v = this.railValue(tb[0], st);
             if (v) cv.text(v, x + w - 14, y + 28, 14, sel ? COL.accentHi : COL.faint, { align: 'right', literal: true });
-            this.target(cv, x, y, w, h, () => { if (tb[0] === 'modes' && this.backToThemes) return this.backToThemes(); this.tab = tb[0]; this.kick(); }, 'tab:' + tb[0], 10);
+            this.target(cv, x, y, w, h, () => { if (tb[0] === 'modes' && this.backToThemes) return this.backToThemes(); this.goTab(tb[0]); }, 'tab:' + tb[0], 10);
         });
     }
     railValue(id, st) {
@@ -273,7 +295,7 @@ class Page {
             cv.circle(on ? sx + 40 : sx + 12, sy + 12, 9, on ? '#1a1206' : '#9aa0aa');
             this.target(cv, x, y, w, h, this.g('toggle ' + key, () => this.set(key, !on)), 'set:' + key, 10);
         } else {
-            const v = this.display(key);
+            const v = key === 'assistView' ? (this.get(key) === false ? 'Keep custom' : 'Full screen') : this.display(key);
             cv.text(v, x + w - 40, base, 16, COL.accentHi, { align: 'right', literal: true });
             cv.text('>', x + w - 22, base, 18, COL.dim, { align: 'center', literal: true });
             this.target(cv, x, y, w, h, this.g('pick ' + key, () => { this.pick(key); }), 'set:' + key, 10);

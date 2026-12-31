@@ -1,5 +1,15 @@
 # Neskuchno - safety: the rules, and where each one lives in the code
 
+### Cluster Theme notification override (bench only)
+
+When Vehicle2 reports a displayed Check Control number, Full screen gives BMW the display.
+Overlay exposes panel pixels x 690 to 1279 from y 584 to the bottom, including the warning mark.
+This uses the G20 measurements in shared/visible.js. It cannot move, read back or verify the
+native picture. A known red warning takes priority over Overlay. The independent popup and
+assisted-driving guards remain in effect. Without a current number, the original message logic
+described below still applies. Test parked with a routine notice and keep Full screen if the
+message or its icon is missing or clipped.
+
 Almost nothing in this document has been seen on a car: 0.2.1 ran once, parked, for about 18 seconds (Dec 1 2026, owner's video), and 0.3.0 has
 not run at all. "Bench" means: against `bench/mock_cluster.js` (a mock of the cluster-render socket), in the
 stub head unit (`kit/tools/hu-stub.js`), or in a software WebGL renderer (`tools/render.py`). The rules are enforced by code and the code is

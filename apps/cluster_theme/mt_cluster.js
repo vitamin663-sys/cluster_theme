@@ -103,14 +103,14 @@ class ClusterOut extends EventEmitter {
         this.slots = null;       // { at, table }: what the cluster showed when last asked
     }
 
-    start() {
+    start(existing) {
         if (this.cr) return;
         if (!this.Client) { this.link = 'unsupported'; this.emit('change'); return; }
         this.reset();
-        const cr = this.cr = new this.Client(C.RENDERER.app, this.socket);
+        const cr = this.cr = existing || new this.Client(C.RENDERER.app, this.socket);
         this.link = 'connecting';
         this.connectAt = this.now();
-        cr.on('ready', () => {
+        const onReady = () => {
             this.link = 'ready';
             this.downLogged = false;
             this.features = { text: !!cr.texts, values: !!cr.values, preload: !!cr.preload, cutout: !!cr.cuts, backend: cr.backend, targets: cr.targets };
@@ -121,7 +121,8 @@ class ClusterOut extends EventEmitter {
             }
             this.log.info('cluster-render ready: ' + JSON.stringify(this.features));
             this.emit('change');
-        });
+        };
+        cr.on('ready', onReady);
         cr.on('disconnected', () => {
             if (this.link === 'ready') this.emit('note', 'the connection to cluster-render was lost');
             this.link = 'connecting'; this.target = 'idle'; this.connectAt = this.now(); this.lostAt = null;
@@ -175,7 +176,30 @@ class ClusterOut extends EventEmitter {
             this.emit('change');
         });
         this._build();
-        cr.connect();
+        if (existing) onReady();
+        else cr.connect();
+    }
+
+    // Pass a healthy, visible panel to the next engine without closing its socket.
+    detachPanel() {
+        const cr = this.cr;
+        if (!cr || !cr.ready || !cr.hello || !this.shown || this.test || this.quarantine ||
+            this.link !== 'ready' || this.layerError || ['waiting', 'parked', 'unavailable'].indexOf(this.target) >= 0) return null;
+        const background = [this.refs.bgL, this.refs.bgC, this.refs.bgR, this.refs.panel, this.alive];
+        const layers = [], fonts = [], assets = [];
+        cr.layers.forEach((layer, ref) => {
+            if (background.indexOf(ref) >= 0) return;
+            if (layer.kind === 'asset') assets.push(ref);
+            else if (layer.kind === 'font') fonts.push(ref);
+            else layers.push(ref);
+        });
+        cr.removeAllListeners();
+        this.cr = null;
+        return {
+            cr,
+            release: () => layers.concat(fonts, assets).forEach(ref => cr.drop(ref)),
+            finish: () => background.forEach(ref => { if (ref) cr.drop(ref); })
+        };
     }
 
     stop() {

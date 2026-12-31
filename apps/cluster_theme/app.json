@@ -2,7 +2,7 @@
   "id": "cluster_theme",
   "title": "Cluster Theme",
   "description": "Cluster Theme for iDrive 7. Neskuchno offers M, ID8 Sport and five more by hand (ID8, Curve, Amber, HORIZON, POKER). Includes Chicane by Raslin777. Assign a look to each driving mode or select M Track Custom directly. Bench preview only. Do not run other cluster apps at the same time.",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "vendor": "vitamin663-sys",
   "loggingId": "CTHM",
   "autostart": true,
@@ -46,7 +46,12 @@
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs",
       "statusDisplayedCCMessage": "rs",
-      "statusVehiclePartType": "rs"
+      "statusVehiclePartType": "rs",
+      "statusStandstillFunctions": "rs"
+    },
+    "de.bmw.chassis.VehicleStabilizationManagement": {
+      "_optional": "Auto Hold status when supported",
+      "StandStillFunction": "s"
     },
     "de.bmw.infrastructure.VehicleInformation": {
       "statusGearboxDrive": "s",
@@ -167,6 +172,12 @@
         [
           "BTN_LOG",
           "Log"
+        ],
+        [
+          "BTN_NAV_BACK", "Back"
+        ],
+        [
+          "BTN_NAV_HOME", "Home"
         ],
         [
           "BTN_SETTINGS",
@@ -1028,6 +1039,13 @@
       "default": false
     },
     {
+      "key": "notificationMode",
+      "label": "BMW notifications",
+      "type": "choice",
+      "default": "full",
+      "options": [["full", "Full screen"], ["overlay", "Overlay"]]
+    },
+    {
       "key": "giveWay",
       "label": "NSK / Give way to BMW's pop-ups (the layers turn see-through while one shows)",
       "type": "bool",
@@ -1035,7 +1053,7 @@
     },
     {
       "key": "assistView",
-      "label": "NSK / Give way to BMW assisted driving view",
+      "label": "ACC / Driving Assistant (ON = Full screen, OFF = Keep custom)",
       "type": "bool",
       "default": true
     },

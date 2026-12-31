@@ -4,7 +4,7 @@
 //
 // Uniform contract (names are the same in every layer that declares them; the engine sends only what a shader has):
 //   u_box  vec4  this layer's rectangle: x, y, w, h (px on the panel)   (set once, and when the rect changes)
-//   u_t    vec4  x nothing (0; BMW's messages in 0.23.1 and 0.23.2), y reveal 0..1 (start-up), z brightness 0..1, w shown 0..1 (0 while the
+//   u_t    vec4  x native Check Control window, y reveal 0..1 (start-up), z brightness 0..1, w shown 0..1 (0 while the
 //                layers give way to BMW's own cluster)
 //   u_a    float alive 0..1: the deadman, animated by the renderer itself and multiplied into every alpha
 precision highp float;
@@ -30,5 +30,7 @@ float lamps(vec2 p) {
 }
 // straight-alpha output: brightness on the colour, the deadman and the start-up reveal on the alpha
 void finish(vec4 a, float shown) {
+    vec2 panel = u_box.xy + v_uv * u_box.zw;
+    if (u_t.x > 0.5 && abs(panel.x - 985.0) < 295.0 && panel.y >= 584.0) shown = 0.0;
     gl_FragColor = vec4(a.rgb / max(a.a, 0.0001) * u_t.z, a.a * u_a * shown * u_t.w);
 }

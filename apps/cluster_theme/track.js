@@ -9,13 +9,15 @@ const { driveMode } = require('./mt_decode');
 // Both signal decoders can stay warm. Only the selected renderer gets a socket.
 class Cluster extends NskEngine {
     constructor(ctx) {
-        super(ctx);
+        super(ctx, { Client: require('./mt_render_client').ClusterRender });
         this.slot = null;
         this.targetLook = this.select();
         this.owner = null;
         this.track = new Engine({ log: ctx.log, signals: ctx.signals, settings: ctx.settings,
             dataDir: ctx.dataDir, socket: process.env.NSK_BENCH === '1' ? process.env.NSK_BENCH_SOCKET : null });
         this.track.panelActive = false;
+        this.track.nativeNotice = () => this._nativeNotice();
+        this.track.readBrakes = () => this.sig.brakeIndicators();
         this.track.warmWanted = () => this.state === 'on' && (this.owner === 'classic' || this.idv) &&
             this.settings.get('clusterFamily') === 'auto' && !this.vs.hold() && !this.vs.drop();
         this.sig.onDriveMode = raw => {
@@ -85,6 +87,14 @@ class Cluster extends NskEngine {
     routeLook() {
         if (this.stopped) return;
         const next = this.select();
+        // On rapid mode changes keep drawing the current scene while the
+        // M Track supervisor collects its normal vehicle stability interval.
+        if (next === 'mtrack' && (this.idv || this.owner === 'classic') && this.state === 'on' &&
+            this.track.warmWanted() && !this.track.warmReady(this.track.now())) {
+            if (!this.pendingTrack) this.pendingTrack = this.now() + 1500;
+            if (this.now() < this.pendingTrack) return;
+        }
+        this.pendingTrack = null;
         if (next === this.targetLook) {
             if (this.idv) this.idv.refresh(false);
             return;
@@ -95,9 +105,37 @@ class Cluster extends NskEngine {
             if (this.state !== 'on' && this.state !== 'connecting') return;
             if (this.owner === this.familyOfLook()) return;
             const stable = (this.owner === 'classic' || this.idv) && this.state === 'on' ? this.track.stableAt : null;
-            this._teardown('off', 'Changing look');
+            // Retain one visible layer until M Track submits its first frame.
+            // M Track needs 63 of the 64 available layers on this connection.
+            let previous = null;
+            if (this.owner === 'mtrack' && next !== 'factory' && this.state === 'on' &&
+                this.track.out && this.track.decision.show && !this.vs.hold() && !this.vs.drop()) {
+                previous = this.track.out.detachPanel();
+                this.transfer = previous;
+            }
+            if (next === 'mtrack' && (this.idv || this.owner === 'classic') && this.cr && this.cr.ready && this.cr.texts &&
+                this.state === 'on' && !this._givingWay() && !this.vs.hold() && !this.vs.drop()) {
+                previous = this.idv || { cr: this.cr, ref: this.refs[this.layers.findIndex(l => l.name === 'bg')],
+                    asset: this.assetRefs.grain };
+                if (this.map.state !== 'off') this.cr.unhost('map');
+                if (!this.idv) {
+                    // Release text before its fonts, then effects before sampled assets.
+                    const drops = this.texts.map(t => t.ref).concat(this.fontRef, this.fontRefM,
+                        this.refs.filter(r => r !== previous.ref), this.assetRefs.atlas);
+                    previous.release = () => drops.forEach(r => { if (r) previous.cr.drop(r); });
+                }
+                this.cr.removeAllListeners();
+                delete this.cr._event; // restore the client's own event handler
+                this.cr = null;
+                this.transfer = previous;
+            }
+            this._teardown('off', 'Changing look', previous);
             this.track.stableAt = stable;
-            if (this.vs.hold() || this.vs.drop()) return;
+            if (this.vs.hold() || this.vs.drop()) {
+                if (this.transfer) this.transfer.cr.close();
+                this.transfer = null;
+                return;
+            }
             this.liveHandoff = true;
             this._openPanel();
         } catch (e) { this.failSafe('look change: ' + e.message); }
@@ -115,13 +153,24 @@ class Cluster extends NskEngine {
                 this.model.startup.on = false;
                 this.model.reveal = 1;
             }
-            return super._openPanel();
+            if (!this.transfer) return super._openPanel();
+            const old = this.transfer, sock = old.cr.sock;
+            if (sock && sock.cork) sock.cork();
+            try {
+                old.release();
+                const result = super._openPanel(old.cr);
+                if (result.ok) this._finishTrackSwap();
+                return result;
+            } finally {
+                if (sock && sock.cork) sock.uncork();
+            }
         }
         this.state = 'on';
         this.reason = this.owner === 'mtrack' ? 'M Track Custom' : 'BMW original';
         try {
             if (this.owner === 'mtrack') {
-                this.track.setPanel(true);
+                this.track.setPanel(true, this.transfer);
+                this.transfer = null;
                 this.timer = this._every(() => {
                     if (this.owner !== 'mtrack') return;
                     const d = this.track.decision;
@@ -137,6 +186,19 @@ class Cluster extends NskEngine {
             this.failSafe('M Track: ' + e.message);
             return { ok: false, msg: this.reason };
         }
+    }
+
+    _finishTrackSwap() {
+        if (!this.transfer) return;
+        this.transfer.finish();
+        this.transfer = null;
+    }
+
+    _buildInfo(cr) {
+        // Classic effects are now opaque. Free the three old background slots
+        // before adding text, since a full classic scene uses all 64 slots.
+        this._finishTrackSwap();
+        return super._buildInfo(cr);
     }
 
     _build(cr) {
@@ -157,6 +219,23 @@ class Cluster extends NskEngine {
         this.liveHandoff = false;
         this._startPanelTimers(cr);
         this.reason = theme.name;
+    }
+
+    // Only a current KOMBI Check Control number identifies the native bottom bar.
+    // A stored list entry or an arbitrary mapped popup cannot locate a message.
+    _nativeNotice() {
+        const id = this.cc.num;
+        if (!id || !this.sig.messagesUp().shown) return null;
+        return this.settings.get('notificationMode') === 'overlay' &&
+            this.cc.tones.get(id) !== 'red' ? 'overlay' : 'full';
+    }
+
+    _stepMessages(at) {
+        const mode = this._nativeNotice();
+        this.nativeBar = mode === 'overlay';
+        if (!mode) return super._stepMessages(at);
+        this.ccAside = mode === 'full';
+        this.model.message(null, true);
     }
 
     _routeWanted() {
@@ -186,11 +265,15 @@ class Cluster extends NskEngine {
         const cfg = this.model.cfg;
         const night = cfg.dayNight === 'night' || (cfg.dayNight === 'auto' && this.sig.read().dayNight === 2);
         const level = cfg.brightness * 0.01 * (night ? cfg.nightLevel : 1);
-        this.idv.send(!this._givingWay() && this.sig.healthy(), Math.max(0.2, Math.min(1, level)));
+        this.idv.send(!this._givingWay() && this.sig.healthy(), Math.max(0.2, Math.min(1, level)), this.nativeBar);
     }
 
     _tick() {
-        if (!this.idv) return super._tick();
+        if (!this.idv) {
+            super._tick();
+            if (this.pendingTrack && this.state === 'on') this.routeLook();
+            return;
+        }
         if (this.state !== 'on' || !this.cr) return;
         try {
             if (this.vs.drop()) return this.failSafe('Vehicle switching off');
@@ -199,10 +282,16 @@ class Cluster extends NskEngine {
             this._sendIdv();
             this.last = this.now();
             this.frames++;
+            if (this.pendingTrack) this.routeLook();
         } catch (err) { this.failSafe('IDV7: ' + err.message); }
     }
 
-    _teardown(state, reason) {
+    _teardown(state, reason, keep) {
+        if (this.transfer && !keep) {
+            this.transfer.cr.close();
+            this.transfer = null;
+        }
+        this.pendingTrack = null;
         this.idv = null;
         this.owner = null;
         this.liveHandoff = false;

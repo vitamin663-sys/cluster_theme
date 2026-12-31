@@ -327,6 +327,7 @@ class ClusterRender extends EventEmitter {
 
     _event(ev) {
         if (ev.ev === 'hello') {
+            this.hello = ev; // Revalidate this handshake when changing panel engines.
             this.backend = ev.backend;
             this.targets = ev.targets;
             this.hostEdge = ev.host_edge === 1;   /* takes a host's edge_* */

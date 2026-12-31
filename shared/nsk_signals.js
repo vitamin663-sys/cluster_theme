@@ -26,6 +26,7 @@ const Fuel = require('./nsk_fuel');
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 
 const VEHICLE = 'de.bmw.infotainment.vehicle.Vehicle';
+const VSM = 'de.bmw.chassis.VehicleStabilizationManagement';
 const VEHICLE2 = 'de.bmw.infotainment.vehicle.Vehicle2';
 const CDS = 'de.bmw.infotainment.vehicle.CDS';
 // 0.22.0, the current consumption (the owner, Dec 28 2026: a widget for it in M): the car's counter of injected fuel (shared/nsk_fuel.js). Read
@@ -73,7 +74,8 @@ const CARPLAY = 'de.bmw.infotainment.a4a.carplay.CarPlayManager';
 const WHITELIST = {
     [CDS]: { statusEngineSpeed2: 'rs', statusEngineTemperature: 'rs' },
     [CDS2]: { statusInjectionVolume: 'rs' },       // 0.22.0: the counter of injected fuel (the current consumption)
-    [VEHICLE2]: { statusCarSpeed2: 'rs', statusDisplayedCCMessage: 'rs' },      // 0.24.0: the number of BMW's own message on the cluster now
+    [VSM]: { StandStillFunction: 's' },
+    [VEHICLE2]: { statusStandstillFunctions: 'rs', statusCarSpeed2: 'rs', statusDisplayedCCMessage: 'rs' },      // 0.24.0: the number of BMW's own message on the cluster now
     [VINFO]: { statusGearboxDrive: 's', DataPowerTrain2: 's' },
     [FES]: { statusFESVehicleDynamicSwitchHMI: 'rs', statusSwitchDriveDynamicSport2: 'rs',     // 0.7.0: the sport display's boost (POKER's boost card; SPORT's right bar until Dec 7 2026, WHITE RING's boost dial until 0.19.3)
         statusActualValueTorque2: 'rs' },                                                          // 0.8.0: the engine's torque (the turbo cool-down's load)
@@ -107,7 +109,7 @@ const POLL_MS = { [VINFO]: 2000, [FES]: 2000, [VEHICLE]: 5000, [VEHICLE2]: 1000,
     [GUIDANCE]: 2000, [CARPLAY]: 2000 };       // 0.9.14: the route flags (a firmware may not send their changes)
 
 // age limits in ms: cyclic signals are short, slow ones long, state-like ones have none (0)
-const LIMITS = { rpm: 2000, speed: 2000, coolant: 60000, oil: 60000, stage: 0, gear: 0, driveMode: 0, dayNight: 0, boost: 6000, torque: 6000, gearbox: 120000,
+const LIMITS = { parkingBrake: 3000, autoHold: 3000, rpm: 2000, speed: 2000, coolant: 60000, oil: 60000, stage: 0, gear: 0, driveMode: 0, dayNight: 0, boost: 6000, torque: 6000, gearbox: 120000,
     // the info block: the tyres come rarely while parked (10 min, as Redline holds them); the trip computer is polled every 10 s;
     // the units and now playing are state-like (no age limit, the provider must be up)
     tyreFL: 600000, tyreFR: 600000, tyreRL: 600000, tyreRR: 600000, range: 120000, fuel: 120000, flow: 3000, cons: 120000, avgSpeed: 120000,
@@ -122,7 +124,7 @@ const LIMITS = { rpm: 2000, speed: 2000, coolant: 60000, oil: 60000, stage: 0, g
 const NONE_MS = 500, GONE_MS = 5000;
 const HOLD_ZERO = { rpm: true, speed: true };
 const ARRIVALS = { rpm: true, speed: true }, ARRIVALS_KEPT = 3000;        // 0.16.2: the samples' arrival times kept (a minute at 50 a second)       // a 0 stands (the car notifies on change) while the provider is up
-const PROVIDER = { rpm: CDS, speed: VEHICLE2, coolant: CDS, oil: CDS, stage: VINFO, gear: VINFO, driveMode: FES, boost: FES, torque: FES, gearbox: BDS, dayNight: VEHICLE,
+const PROVIDER = { parkingBrake: VEHICLE2, autoHold: VSM, rpm: CDS, speed: VEHICLE2, coolant: CDS, oil: CDS, stage: VINFO, gear: VINFO, driveMode: FES, boost: FES, torque: FES, gearbox: BDS, dayNight: VEHICLE,
     tyreFL: TPMS, tyreFR: TPMS, tyreRL: TPMS, tyreRR: TPMS, pUnit: VEHICLE, range: KOMBI, fuel: KOMBI, cons: KOMBI, consUnit: KOMBI, consGal: KOMBI, flow: CDS2,
     avgSpeed: KOMBI, speedUnit: KOMBI, tripKm: KOMBI, tripMin: KOMBI, title: MEDIA, artist: MEDIA,
     tyreTFL: TPMS, tyreTFR: TPMS, tyreTRL: TPMS, tyreTRR: TPMS, tUnit: VEHICLE,
@@ -330,6 +332,22 @@ function mediaOf(v) {
         title = rows[0] || ''; artist = rows[1] || '';
     }
     return { title: title, artist: artist };
+}
+
+// Separate actual holding from the enabled/ready state. Vehicle2 is polled,
+// VSM is notification-only. Expired readings never substitute for factory lamps.
+function brakeState(key, value) {
+    const epb = key === 'parkingBrake';
+    const rawValue = value && typeof value === 'object' ? value[epb ? 'statusParkingBrake' : 'statusAutoH'] : value;
+    const n = enumNum(rawValue, epb ? {
+        PARKBREMSE_MECHANISCH_NICHT_FESTGESTELLT: 0, PARKBREMSE_MECHANISCH_FESTGESTELLT: 1,
+        PARKBREMSE_IM_STELLVORGANG_LOESEN: 2, PARKBREMSE_IM_STELLVORGANG_FESTSTELLEN: 4
+    } : {
+        AUTOH_AKTIVIERT_UND_HAELT_FAHRZEUG_NICHT: 1, AUTOH_AKTIVIERT_UND_HAELT_FAHRZEUG: 2
+    });
+    const names = epb ? { 0: 'released', 1: 'applied', 2: 'releasing', 4: 'applying' } :
+        { 0: 'off', 1: 'ready', 2: 'holding' };
+    return names[n] || null;
 }
 
 class Signals {
@@ -548,6 +566,13 @@ class Signals {
             },
         };
         handlers[KOMBI].statusMenuCCMessage = (v) => this.onMessages('menu', v);
+        const brake = (key, value) => {
+            const state = brakeState(key, value);
+            if (state === null) delete this.store[key];
+            else this._put(key, state);
+        };
+        handlers[VEHICLE2].statusStandstillFunctions = v => brake('parkingBrake', v);
+        handlers[VSM] = { StandStillFunction: v => brake('autoHold', v) };
         handlers[VEHICLE2].statusDisplayedCCMessage = (v) => this.onMessages('shown', v);
         handlers[KOMBI2] = { ccList: (v) => { if (this.lateN) this.onMessages('list', v); }, newCCMessage: (v) => { if (this.lateN) this.onMessages('fresh', v); } };
         handlers[DOORS] = {
@@ -681,6 +706,17 @@ class Signals {
         return { value: s.v, valid: valid, age: age };
     }
 
+    brakeIndicators() {
+        const read = key => {
+            const signal = this.sig(key);
+            if (!signal.valid) delete this.store[key];
+            return signal.valid ? signal.value : null;
+        };
+        const parkingBrake = read('parkingBrake'), autoHold = read('autoHold');
+        return { parkingBrake, autoHold, showParkingBrake: parkingBrake === 'applied' || parkingBrake === 'applying',
+            showAutoHold: autoHold === 'holding' };
+    }
+
     /** What the model gets: null for everything that is not valid. */
     read() {
         const g = (k) => { const r = this.sig(k); return r.valid ? r.value : null; };
@@ -691,6 +727,7 @@ class Signals {
         // warning shows and Neskuchno draws none of its own marks: no cruise mark, no sign, no lane mark
         const warn = g('ccState') === 'warn' || g('laneW') === 'warn';
         return {
+            brakes: this.brakeIndicators(),
             rpm: g('rpm'), speed: g('speed'), coolant: g('coolant'), oil: g('oil'),
             stage: stage, gear: gear, program: g('program') || this.program, driveMode: g('driveMode'), dayNight: g('dayNight'), boost: g('boost'),
             torque: g('torque'), gearbox: g('gearbox'),       // 0.8.0: the warm-up line

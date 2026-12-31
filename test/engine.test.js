@@ -286,7 +286,8 @@ test('subscribes only to the whitelisted fields (read-only), nothing else is cal
     assert.deepStrictEqual(all, {
         'de.bmw.infotainment.vehicle.CDS': ['statusEngineSpeed2', 'statusEngineTemperature'],
         'de.bmw.infotainment.vehicle.CDS2': ['statusInjectionVolume'],            // 0.22.0: the counter of injected fuel
-        'de.bmw.infotainment.vehicle.Vehicle2': ['statusCarSpeed2', 'statusDisplayedCCMessage'],     // 0.24.0: the number of BMW's message on the cluster now
+        'de.bmw.infotainment.vehicle.Vehicle2': ['statusCarSpeed2', 'statusDisplayedCCMessage', 'statusStandstillFunctions'],
+        'de.bmw.chassis.VehicleStabilizationManagement': ['StandStillFunction'],     // 0.24.0: the number of BMW's message on the cluster now
         'de.bmw.infrastructure.VehicleInformation': ['DataPowerTrain2', 'statusGearboxDrive'],
         'de.bmw.infotainment.drivingexcitement.FES': ['statusActualValueTorque2', 'statusFESVehicleDynamicSwitchHMI', 'statusSwitchDriveDynamicSport2'],
         'de.bmw.infotainment.vehicle.Vehicle': ['statusDayNightChangeOver', 'statusNewCurrentUnitsStatusExt'],
@@ -473,6 +474,39 @@ test('a provider back after more than 5 s away (0.19.1): what it sends only on a
     fake.gear('D', 3);
     assert.deepStrictEqual(got().slice(0, 2), ['D', 3]);
     s.stop();
+});
+
+test('brake signals: no ready lamp, independent EPB, stale and invalid values fail closed', async () => {
+    const Signals = require('../shared/nsk_signals');
+    const fake = H.makeSignals(), clock = { t: 100 };
+    const s = new Signals({ signals: fake, log: H.makeLog() }, { now: () => clock.t });
+    const epb = 'de.bmw.infotainment.vehicle.Vehicle2', vsm = 'de.bmw.chassis.VehicleStabilizationManagement';
+    const park = statusParkingBrake => fake.feed(epb, 'statusStandstillFunctions', { statusParkingBrake });
+    const hold = statusAutoH => fake.feed(vsm, 'StandStillFunction', { statusAutoH });
+    const lamps = () => { const b = s.read().brakes; return [b.showParkingBrake, b.showAutoHold]; };
+    await s.start();
+    try {
+        assert.deepStrictEqual(lamps(), [false, false]);
+        park(1); hold(1);
+        assert.deepStrictEqual(lamps(), [true, false]);
+        hold('AUTOH_AKTIVIERT_UND_HAELT_FAHRZEUG');
+        assert.deepStrictEqual(lamps(), [true, true]);
+        park(2);
+        assert.deepStrictEqual(lamps(), [false, true]);
+        park('PARKBREMSE_IM_STELLVORGANG_FESTSTELLEN'); hold('AUTOH_AKTIVIERT_UND_HAELT_FAHRZEUG_NICHT');
+        assert.deepStrictEqual(lamps(), [true, false]);
+        park(15); hold(255);
+        assert.deepStrictEqual(lamps(), [false, false]);
+        park(1); hold(2);
+        fake.setAvailable(vsm, false);
+        assert.deepStrictEqual(lamps(), [true, false]);
+        fake.setAvailable(vsm, true);
+        assert.deepStrictEqual(lamps(), [true, false]);
+        hold(2); clock.t += 3100;
+        assert.deepStrictEqual(lamps(), [false, false]);
+        park(0); hold(0);
+        assert.deepStrictEqual(lamps(), [false, false]);
+    } finally { s.stop(); }
 });
 
 test('the display data\'s log lines (0.19.1): other members changing all the time do not use them up; a lane assistant switched on later is logged', async () => {

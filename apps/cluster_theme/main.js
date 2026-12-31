@@ -64,7 +64,7 @@ mgu.run({
         };
         const gallery = new (require('./gallery').Gallery)(ctx.settings, kick, trackPage && ((tab) => {
             trackSettings = true;
-            trackPage.goTab(tab);
+            trackPage.goTab(tab, true);
         }), eng && { on: () => eng.powerOn(), set: setPower });
         if (trackPage) {
             trackPage.backToThemes = () => { trackSettings = false; kick(); };
@@ -72,6 +72,35 @@ mgu.run({
         // the Log view: 0 = the status page; 1 = the key lines (0.9.9); n > 1 = screen n - 1 of the log as QR codes (read once when the view
         // opens, newest first)
         let logPage = 0, exp = null, keys = null, codes = {};
+        function header(cv) {
+            if (cv.chrome) cv.chrome.tabs = { tabs: ['Back', 'Home'], sel: -1, badges: (cv.chrome.tabs || {}).badges || [] };
+        }
+        if (trackPage) trackPage.header = header;
+        function back() {
+            if (ctx.display && ctx.display.sheet) return ctx.display.closeSheet();
+            if (logPage) { logPage = 0; kick(); return; }
+            if (trackSettings) return trackPage.back();
+            gallery.back();
+        }
+        function home() {
+            if (ctx.display && ctx.display.sheet) ctx.display.closeSheet();
+            logPage = 0;
+            trackSettings = false;
+            gallery.home();
+        }
+        ctx.ui.onClick('BTN_NAV_BACK', back);
+        ctx.ui.onClick('BTN_NAV_HOME', home);
+        if (ctx.onTab) {
+            // The display dismisses an open sheet before forwarding a header press.
+            ctx.onTab((i, closed) => {
+                if (i === 0 && !closed) back();
+                if (i === 1) home();
+            });
+            if (ctx.hideButton) {
+                ctx.hideButton('BTN_NAV_BACK');
+                ctx.hideButton('BTN_NAV_HOME');
+            }
+        }
         let pickerFailed = false;
         const screens = () => (exp ? LogQR.screens(exp) : 0);
         ctx.ui.onClick('BTN_SHOW', () => setPower(true));
@@ -115,6 +144,7 @@ mgu.run({
             if (trackSettings) { logPage = 0; return trackPage.render(); }
             const cv = ctx.canvas(W, H);
             cv.clear('#05070b');
+            header(cv);
             if (logPage > 0) {
                 try {
                     if (logPage === 1) LogQR.drawKeys(cv, keys, { version: ctx.spec && ctx.spec.version, screens: screens() });

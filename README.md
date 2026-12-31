@@ -1,9 +1,12 @@
 # Cluster Theme
 
-**Status: 0.27.0, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+**Status: 0.28.0, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
 
 Install cluster_theme through MGU Store. Disable other cluster apps and their automatic startup first. Test only when parked. See docs/PARKED_TEST_PLAN.md for the original themes. No on-car verification of this fork.
 
+- Common settings > ACC / Driving Assistant defaults to Full screen. Keep custom keeps the theme visible for the assisted driving view. Other warnings and BMW display requests can still take priority.
+- Back returns to the previous page. Home opens the first gallery page.
+- Common settings > BMW notifications defaults to Full screen. Overlay exposes the native bottom Check Control area while the cluster reports a displayed message. Red warnings and separate pop-ups retain priority. Test while parked and use Full screen if any message is clipped or missing.
 - More settings provides theme-specific controls. Chicane adds a central BC Map page using the Horizon map host. A separate map source is required.
 - Chicane by Raslin777 is on gallery page 2. See [IDV7 import and limits](docs/IDV7.md) for the CC BY 4.0 source, changes and supported Studio features.
 - Open Driving modes next to Common settings to review all assignments and disable individual modes. Disabled entries use BMW original.

@@ -572,6 +572,7 @@ class Engine extends EventEmitter {
      * before it, a message's name after it.
      */
     _message(now) {
+        if (this.nativeBar) return { text: '', doors: 0, triangle: 0, view: 'native' };
         const mask = D.doorMask(this.doorState);
         const active = num(this.tele.get('ccCount')) && this.tele.get('ccCount') > 0;
         const cc = active ? this._ccActive() : null;
@@ -585,7 +586,7 @@ class Engine extends EventEmitter {
         const view = mask && !this.demo && (choice === 'window' || choice === 'notice') ? (fresh ? choice : choice === 'window' ? 'bmwbar' : 'after') : 'bar';
         let text = '';
         if (mask) text = 'Door open';
-        else if (active && num(this.ccNewAt) && now - this.ccNewAt >= 0 && now - this.ccNewAt < T.ccHoldMs + T.msgShowMs) text = cc.m ? cc.m.name : 'Check Control message';
+        else if (active && (cc.red || this.overlayHandledAt !== this.ccNewAt) && num(this.ccNewAt) && now - this.ccNewAt >= 0 && now - this.ccNewAt < T.ccHoldMs + T.msgShowMs) text = cc.m ? cc.m.name : 'Check Control message';
         const triangle = active ? (cc.red ? 3 : 2) : (mask ? 1 : 0);
         if (!mask && this.frostNow && !this.demo) return { text: '', doors: 0, triangle, view: 'bmwbar', cold: true };
         return { text, doors: mask, triangle, view };
@@ -712,7 +713,14 @@ class Engine extends EventEmitter {
         const th = this.panelActive !== undefined ? { theme: 'mtrack', why: 'fixed' } : M.themeFor(mode, get);
         const ccRule = get('ccGuard') === 'active' ? 'active' : 'new';
         const ccRecent = num(this.ccNewAt) && now - this.ccNewAt >= 0 && now - this.ccNewAt < T.ccHoldMs;
-        const ccActive = ccRecent || (ccRule === 'active' && num(t.get('ccCount')) && t.get('ccCount') > 0);
+        const native = this.nativeNotice && this.nativeNotice();
+        const red = !!(native || ccRecent) && this._ccActive().red;
+        this.nativeBar = native === 'overlay' && !red;
+        if (this.nativeBar) this.overlayHandledAt = this.ccNewAt;
+        const recent = ccRecent && (red || this.overlayHandledAt !== this.ccNewAt || get('notificationMode') !== 'overlay');
+        const assist = get('assistView') !== false && num(this.assistAt) &&
+            now >= this.assistAt && now - this.assistAt < 1500;
+        const ccActive = native === 'full' || (native === 'overlay' && red) || (!this.nativeBar && (recent || (ccRule === 'active' && num(t.get('ccCount')) && t.get('ccCount') > 0)));
         const o = this.out ? this.out.state() : { link: 'off', target: 'idle' };
         this._giveWay(now, o);
         // the Check Control list is awaited until it comes, or a moment after its interface subscribed, or ccWaitMs
@@ -736,7 +744,7 @@ class Engine extends EventEmitter {
             quarantined: !!o.quarantine,
             layerError: !!o.layerError,
             restore: this.restoreOn && !this.demo && !this.test,       // (asked for after it: they show, then BMW's display again)
-            ccActive,
+            ccActive, assist,
             ccWaiting,
             warnAhead: this._warnAhead(now),
             doorMoving,
@@ -798,10 +806,13 @@ class Engine extends EventEmitter {
         const watch = now - this.slotWatch < 3000 || (num(this.doorMoveAt) && now - this.doorMoveAt < T.slotDoorMs) || (num(this.coldAt) && now - this.coldAt < T.slotColdMs);
         const first = num(this.slotQuietAt) && now >= this.slotQuietAt;
         if (first) { this.slotQuietAt = Infinity; this.tableQuiet = null; }
-        if (first || now - this.slotAskAt >= (held ? T.slotPollMs : watch ? T.slotWatchMs : Infinity) || now < this.slotAskAt) { this.slotAskAt = now; out.askSlots(); }
+        if (first || now - this.slotAskAt >= (held ? T.slotPollMs : watch ? T.slotWatchMs : this.get('assistView') !== false ? 500 : Infinity) || now < this.slotAskAt) { this.slotAskAt = now; out.askSlots(); }
     }
     /** The service has answered. */
     _gotSlots() {
+        const entry = this.out && this.out.slots;
+        const row = entry && entry.table && entry.table.slots && entry.table.slots[0x111];
+        if (row && row.rows.some(r => r.map === 1 || r.map === 2)) this.assistAt = entry.at;
         const t = this.out && this.out.slots ? this.out.slots.table : null;
         if (!t) return;
         // (what is there from the start of M Track's showing: a list that opens later must not get in)
@@ -838,9 +849,35 @@ class Engine extends EventEmitter {
     _coldOpts() { return { enabled: this.get('coldEngine') !== false, limit: this.get('coldLimit'), fullC: this.get('coldWarmC') }; }
 
     // Only the cluster coordinator may grant the panel. Preserve signal history while inactive.
-    setPanel(active) {
+    _openOutput(existing) {
+        this.out = new this.OutClass({ log: this.log, now: this.now, socket: this.socketPath || undefined });
+        this.away = null; this.table = null;
+        if (this.out.on) {
+            this.out.on('slots', this.guard.guard('slots', () => this._gotSlots()));
+            this.out.on('note', (text) => this._noteSlots(text));
+        }
+        if (this.out.on && this.panelActive) {
+            const current = this.out;
+            current.on('change', () => {
+                if (this.out === current && this.panelActive && !this.stopped) {
+                    this.tickAt = null;
+                    this._schedule(0);
+                }
+            });
+        }
+        this.out.start(existing);
+    }
+
+    warmReady(now) {
+        return num(this.stableAt) && now - this.stableAt >= T.showHoldMs &&
+            now >= this.warmAt && now - this.warmAt < T.idleMs * 2;
+    }
+
+    setPanel(active, previous) {
         if (this.stopped || this.panelActive === active) return;
         this.panelActive = active;
+        this.assistAt = null;
+        this.slotAskAt = -1e12;
         if (active) this._enterPages();
         else this.peek.cancel();
         if (!active) {
@@ -854,13 +891,28 @@ class Engine extends EventEmitter {
             return;
         }
         const now = this.now();
-        this.warmEntry = num(this.stableAt) && now - this.stableAt >= T.showHoldMs &&
-            now >= this.warmAt && now - this.warmAt < T.idleMs * 2;
+        this.warmEntry = this.warmReady(now);
         this.stableAt = null;
         this.restoreOn = false;
         this.tickAt = this.loopAt = null;
         this._checkKill();
-        this._tick();
+        if (previous) {
+            // Queue the whole swap together, including freeing the old scene's
+            // layer slots. Keep the background until visibility is submitted.
+            const sock = previous.cr.sock;
+            if (sock && sock.cork) sock.cork();
+            try {
+                if (previous.release) previous.release();
+                this._openOutput(previous.cr);
+                this._tick();
+                if (this.out) {
+                    previous.cr.drop(previous.ref);
+                    previous.cr.drop(previous.asset);
+                }
+            } finally {
+                if (sock && sock.cork) sock.uncork();
+            }
+        } else this._tick();
         this._schedule(0);
     }
 
@@ -914,22 +966,7 @@ class Engine extends EventEmitter {
         if (d.close) {
             if (this.out) { this.out.stop(); this.out = null; this.log.info('renderer connection closed: ' + d.reason); }
         } else if (!this.out) {
-            this.out = new this.OutClass({ log: this.log, now: this.now, socket: this.socketPath || undefined });
-            this.away = null; this.table = null;
-            if (this.out.on) {
-                this.out.on('slots', this.guard.guard('slots', () => this._gotSlots()));
-                this.out.on('note', (text) => this._noteSlots(text));
-            }
-            if (this.out.on && this.panelActive) {
-                const current = this.out;
-                current.on('change', () => {
-                    if (this.out === current && this.panelActive && !this.stopped) {
-                        this.tickAt = null;
-                        this._schedule(0);
-                    }
-                });
-            }
-            this.out.start();
+            this._openOutput();
         }
         if (this.out) {
             const sc = this._scale();
@@ -1017,6 +1054,7 @@ class Engine extends EventEmitter {
         this.lastShift = shift; this.lastCold = cold; this.lastScale = sc;
         const acc = this._acc(now), pace = this.pace.at(acc, now, this.get('accLook') !== 'still');
         return V.build({
+            brakes: !this.demo && this.readBrakes ? this.readBrakes() : null,
             t, sc, cold, rpm: rpmShown, shift, mode: this.demo ? (t.mode || 'sport') : s.mode,
             bc: { page: this.pages.current(), index: this.pages.index(), count: this.pages.count() },
             demo: !!this.demo, night, get: this.get, message: this._message(now), sign: this._sign(now), lim: this._lim(now), acc: acc && Object.assign(acc, { pace }),

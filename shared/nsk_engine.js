@@ -360,15 +360,15 @@ class NskEngine {
         return this._openPanel();
     }
 
-    _openPanel() {
+    _openPanel(existing) {
         this.model.enterWidget(this.model.to.key);
         this.state = 'connecting';
         this.reason = 'Connecting to cluster-render';
         this.log.info('show: connecting to ' + this.socketPath);
         try {
-            this.hello = null;
-            this.panelUp = false;
-            const cr = new this.Client(this.appId, this.socketPath);
+            this.hello = existing ? existing.hello : null;
+            this.panelUp = !!existing;
+            const cr = existing || new this.Client(this.appId, this.socketPath);
             this.cr = cr;
             // keep the service's hello as it came (the client keeps only parts of it): it goes to the log for the parked test
             const orig = cr._event;
@@ -389,6 +389,10 @@ class NskEngine {
             cr.on('target', (name, st, holder, reason, guideDisabled, disabled) => this._onTarget(cr, name, st, holder, reason, guideDisabled, disabled));
             cr.on('hosting', (target, ev) => { if (this.cr === cr) this.map.onHosting(ev); });     // 0.19.0
             cr.on('budget', (cap, max, reason) => this.log.info('cluster-render budget: ' + cap + '/' + max + ' KB/s ' + (reason || '')));
+            if (existing) {
+                this._onReady(cr);
+                return { ok: this.state === 'on', msg: this.reason };
+            }
             cr.connect();
             this.connectTimer = setTimeout(() => {
                 if (this.state === 'connecting') this.failSafe('cluster-render did not answer within ' + this.connectTimeoutMs / 1000 + ' s (not installed or not running?)');
@@ -523,6 +527,7 @@ class NskEngine {
         this.guardRow = '';
         this.guardLogs = 0;
         this.ccAside = false;
+        this.nativeBar = false;
         this.cc.hidden();
         this.sig.hiding();                // 0.24.0: the list of BMW's messages is watched only while Neskuchno shows
         try { this.model.giveWay(false); this.model.message(null, true); this.model.mapWindow(false); } catch (e) { /* the model is plain data */ }
@@ -685,6 +690,7 @@ class NskEngine {
         this.carWasOff = false;
         this.sig.showing().catch((e) => this.log.warn('signals: ' + (e && e.message || e)));      // 0.24.0: what is watched only from now on
         this._stepMessages(true);        // BMW's message may be up already
+        this.model.giveWay(this._givingWay());
         this._stepModel(this.tickMs);
         this.refs = [];
         for (let i = 0; i < this.layers.length; i++) {
@@ -717,6 +723,7 @@ class NskEngine {
         if (!this.fontRefM) { this.failSafe('the M look\'s font was refused by the client'); return false; }
         const slots = this.model.slots();
         const inf = this.model.info(slots);
+        this._maskNotice(inf, slots);
         this.texts = [];
         for (let i = 0; i < slots.length; i++) {
             const sl = slots[i], v = inf[sl.key] || { text: '', color: [0, 0, 0, 0] };
@@ -728,12 +735,21 @@ class NskEngine {
         return true;
     }
 
+    _maskNotice(inf, slots) {
+        if (!this.nativeBar) return;
+        for (const sl of slots) {
+            if (sl.y + sl.h > 584 && sl.x < 1280 && sl.x + sl.w > 690 && inf[sl.key])
+                inf[sl.key] = Object.assign({}, inf[sl.key], { text: '' });
+        }
+    }
+
     /** The info block's strings and colours that changed since last time. */
     _pushInfo() {
         const cr = this.cr;
         if (!cr || !this.texts.length) return;
         const slots = {}, all = this.model.slots();
         const inf = this.model.info(all);
+        this._maskNotice(inf, all);
         for (let i = 0; i < all.length; i++) slots[all[i].key] = all[i];
         const swap = this.model.ccA > 0 && this.model.ccA < 1;
         // 0.16.2: compared as numbers and fields, no strings made each frame
@@ -971,6 +987,7 @@ class NskEngine {
             const L = this.layers[i], ref = this.refs[i];
             if (!ref) continue;
             const u = this.model.uniforms(L.name), sendable = sendableOf(L.shader), sent = this.sent[L.name];
+            if (this.nativeBar && u.u_t) u.u_t[0] = 1;
             const rect = this.model.rect(L.name), was = this.rects[L.name];
             if (!was || was[0] !== rect[0] || was[1] !== rect[1] || was[2] !== rect[2] || was[3] !== rect[3]) {
                 this.rects[L.name] = rect.slice();
@@ -1032,6 +1049,7 @@ class NskEngine {
         const f = (v, u) => (v === null || v === undefined ? '--' : String(Math.round(v)) + (u || ''));
         return 'rpm ' + f(i.rpm) + '  speed ' + f(i.speed) + '  oil ' + f(i.oil, ' C') + '  coolant ' + f(i.coolant, ' C') +
             '  gear ' + (i.stage === null ? '--' : i.stage + (i.stage === 'D' && i.gear ? i.gear : '')) + '  drive mode ' + (i.driveMode === null ? '--' : i.driveMode) +
+            '  EPB ' + (i.brakes.parkingBrake || '--') + '  AUTO H ' + (i.brakes.autoHold || '--') +
             '  torque ' + f(i.torque, ' Nm') + '  gearbox oil ' + f(i.gearbox, ' C') + '  state ' + this.vs.text();
     }
 

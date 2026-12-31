@@ -50,6 +50,20 @@ class Gallery {
         this.page = 0;
         this.selected = null;
     }
+    back() {
+        if (this.more) this.more = false;
+        else if (this.editing) this.editing = false;
+        else if (this.overview) this.overview = false;
+        else if (this.selected) this.selected = null;
+        else if (this.page > 0) this.page--;
+        this.kick();
+    }
+    home() {
+        this.more = this.editing = this.overview = false;
+        this.selected = null;
+        this.page = 0;
+        this.kick();
+    }
     pick(theme) { this.selected = theme; this.kick(); }
     read(key) {
         const v = this.settings.get(key);
