@@ -550,6 +550,29 @@ test('ID8 M: panel bounds, parked gauge tips, BC redraw and tyre layers', () => 
     }
 });
 
+test('ID8 M: GPU transitions upload the old surface once and leave the widget unchanged on idle ticks', () => {
+    const lib=n=>require(path.join(stage,'source/javascript',n));
+    const scene=new (lib('idv7').Scene)(lib('idv_catalog').findTheme('id8-m'),{get:()=>undefined,set:()=>{}});
+    const input={speed:0,rpm:800,stage:'P'};
+    const uploads=[],uniforms={};
+    const cr={asset:()=>({}),effect:()=>({}),bind:()=>{},uniform:(r,k,v)=>{uniforms[k]=v;},
+        pixels:(asset,rect)=>{if(asset===scene.previousAsset)uploads.push(rect);return true;}};
+    scene.page='default';scene.update(input);scene.mount(cr);
+    for(const [page,direction,shared] of [['tyres',1,false],['sport',0,true],['map',0,false],['default',-1,false]]){
+        const count=uploads.length;
+        scene.page=page;scene.update(input);scene.send(true,1,false);
+        assert.strictEqual(uploads.length,count+1);
+        assert.strictEqual(scene.transition.direction,direction);
+        assert.strictEqual(scene.transition.shared,shared);
+        assert.deepStrictEqual(uploads[count],shared?[{x:366,y:18,w:624,h:444}]:null);
+        scene.update(input);scene.send(true,1,false);
+        assert.strictEqual(scene.regions.length,0);
+        assert.strictEqual(uploads.length,count+1);
+        scene.transition.at-=300;scene.send(true,1,false);
+        assert.strictEqual(uniforms.u_transition[0],1);
+    }
+});
+
 test('ID8 M: independent mode, ten BC pages, direct inputs, bounds and missing-signal handling', () => {
     const lib = n => require(path.join(stage,'source/javascript',n));
     const adapter = lib('idv_catalog').findTheme('id8-m');

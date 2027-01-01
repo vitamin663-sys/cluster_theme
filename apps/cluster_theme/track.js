@@ -220,6 +220,7 @@ class Cluster extends NskEngine {
         this.refs = [scene.ref];
         this.layers = [{name: theme.id}];
         this.assetRefs = { art: scene.asset };
+        if(scene.previousAsset)this.assetRefs.previous=scene.previousAsset;
         this._sendIdv();
         cr.uniform(scene.ref, 'u_a', [1]);
         this.liveHandoff = false;

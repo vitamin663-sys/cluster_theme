@@ -32,6 +32,7 @@ function shader(bars, view) {
     const box = view ? view.panel : defaultBox;
     const lines = ['precision highp float;', 'varying vec2 v_uv;', 'uniform sampler2D u_art;',
         'uniform vec4 u_map;', 'uniform float u_a;', 'uniform vec4 u_light;'];
+    if(view)lines.push('uniform sampler2D u_previous; uniform vec4 u_transition;');
     for (let i = 0; i < bars.length; i += 4) lines.push('uniform vec4 u_b' + (i / 4) + ';');
     lines.push('void main(){ vec2 p=v_uv*vec2(1920.,720.); vec3 rgb=vec3(0.);');
     bars.forEach((b,i) => {
@@ -52,6 +53,19 @@ function shader(bars, view) {
         lines.push('vec2 edge=min(v_uv-u_map.xy,u_map.zw-v_uv)*vec2('+box.w+'.,'+box.h+'.);',
             'inside *= smoothstep(vec2(0.),vec2(75.,33.),edge);');
     }
+    if(view)lines.push(
+        'if(u_transition.x<1. && p.x>=315. && p.x<1645. && p.y>=78. && p.y<602. && (u_transition.w<.5 || (p.x>=681. && p.x<1305. && p.y>=96. && p.y<540.))){',
+        'float t=smoothstep(0.,1.,u_transition.x);',
+        'float band=smoothstep(229.,250.,p.y)*(1.-smoothstep(352.,419.,p.y));',
+        'float dx=band*u_transition.y*(-56.32*smoothstep(350.,420.,p.x)*(1.-smoothstep(685.,748.,p.x))+96.43*smoothstep(1270.,1335.,p.x)*(1.-smoothstep(1590.,1644.,p.x)));',
+        'vec2 oldUV=(p-vec2(dx*t,0.)-vec2(315.,78.))/vec2(1330.,524.);',
+        'vec4 old=texture2D(u_previous,oldUV);vec4 nextFace=texture2D(u_art,uv+vec2(dx*(1.-t)/1920.,0.));',
+        'rgb=mix(old.rgb*old.a,nextFace.rgb*nextFace.a,t);',
+        'vec2 mapEdge=min(p-vec2(698.,125.),vec2(1267.,495.)-p);',
+        'vec2 mapFade=smoothstep(vec2(0.),vec2(75.,33.),mapEdge);',
+        // Interpolate the combined map mask once (its components are multiplied below).
+        'inside=vec2(mix(u_transition.z*mapFade.x*mapFade.y, mapFade.x*mapFade.y*step(.0001,u_map.z-u_map.x),t),1.);}',
+    );
     lines.push(
         'if(u_light.z>0.5 && panel.x>=690. && panel.x<1280. && panel.y>=584.){gl_FragColor=vec4(0.);return;}',
         'gl_FragColor=vec4(rgb*u_light.x,u_a*u_light.y*(1.-inside.x*inside.y)); }');
@@ -146,6 +160,12 @@ class Scene {
         const r = this.ref = cr.effect(Object.assign({target:'panel', klass:'content', z:0, fs:this.fs},this.box));
         if (!r) throw Error('IDV7 effect rejected');
         cr.bind(r,'u_art',a);
+        if(this.adapter.view){
+            this.previousAsset=cr.asset({target:'panel',w:1330,h:524,format:'rgba8',sampling:'bilinear'});
+            if(!this.previousAsset)throw Error('ID8 transition texture rejected');
+            cr.bind(r,'u_previous',this.previousAsset);
+            cr.uniform(r,'u_transition',[1,0,0,0]);
+        }
         this.regions = [];
         this.sent = {};
     }
@@ -158,6 +178,12 @@ class Scene {
             cr.uniform(r,k,v);
             this.sent[k] = v;
         };
+        if(this.previousAsset){
+            const anim=this.transition;
+            const progress=anim?clamp((Date.now()-anim.at)/260,0,1):1;
+            uniform('u_transition',[progress,anim?anim.direction:0,anim&&anim.map?1:0,anim&&anim.shared?1:0]);
+            if(progress===1)this.transition=null;
+        }
         const box = this.box;
         const [x,y,w,h] = this.mapWindow || [box.x,box.y,0,0];
         uniform('u_map',[(x-box.x)/box.w,(y-box.y)/box.h,(x+w-box.x)/box.w,(y+h-box.y)/box.h]);

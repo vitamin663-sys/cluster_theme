@@ -910,6 +910,7 @@ class Engine extends EventEmitter {
                 if (this.out) {
                     previous.cr.drop(previous.ref);
                     previous.cr.drop(previous.asset);
+                    if(previous.previousAsset)previous.cr.drop(previous.previousAsset);
                 }
             } finally {
                 if (sock && sock.cork) sock.uncork();

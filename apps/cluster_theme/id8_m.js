@@ -487,25 +487,36 @@ function body(s,i,get,v,cruise){
     const changed=s.layout!==key;
     if(changed){
         const before=s.layout;
-        if(wide&&before&&before!=='closed')s.fade={prev:sub(s.art,681,96,624,444),at:now};
+        const backgroundKey=k=>k==='closed'||k==='map'||k==='assisted'?k:'wide';
+        const shared=!!before&&backgroundKey(before)===backgroundKey(key);
+        if(before&&s.previousAsset){
+            const area=shared?{x:366,y:18,w:624,h:444}:{x:0,y:0,w:1330,h:524};
+            const snapshot=sub(s.art,315+area.x,78+area.y,area.w,area.h);
+            const uploaded=s.cr.pixels(s.previousAsset,shared?[area]:null,Buffer.from(snapshot.d.buffer));
+            s.transition=uploaded?{at:now,shared,direction:before==='closed'?1:key==='closed'?-1:0,map:before==='map'&&s.lastMapLive}:null;
+            s.fade=null;
+        }else if(wide&&before&&before!=='closed')s.fade={prev:sub(s.art,681,96,624,444),at:now};
         else s.fade=null;
         s.layout=key;
-        delete s.cache.widget;
-        delete s.cache.velocity;
-        delete s.cache.gear;
-        // Original fixed BC surfaces. The HUD itself is never resampled.
-        const background=s.pictures[page==='map'||page==='assisted'?page:'wide'];
-        for(const r of s.levelBacks)s.art.blit(r.base,r.x,r.y);
-        synced(s,'layout',315,78,1330,524,key,cv=>{
-            // The map has a transparent opening for the live navigation surface.
-            // Copy alpha too, otherwise the default face shows through the opening.
-            if(wide)cv.d.set(background.d);
-        });
-        // Overlapping fuel and oil cutouts use this page as their backing.
-        delete s.cache.oil;
-        delete s.cache.fuel;
-        s.leftState=s.rightState=null;
+        if(!shared){
+            delete s.cache.widget;
+            delete s.cache.velocity;
+            delete s.cache.gear;
+            // Original fixed BC surfaces. The HUD itself is never resampled.
+            const background=s.pictures[page==='map'||page==='assisted'?page:'wide'];
+            for(const r of s.levelBacks)s.art.blit(r.base,r.x,r.y);
+            synced(s,'layout',315,78,1330,524,key,cv=>{
+                // The map has a transparent opening for the live navigation surface.
+                // Copy alpha too, otherwise the default face shows through the opening.
+                if(wide)cv.d.set(background.d);
+            });
+            // Overlapping fuel and oil cutouts use this page as their backing.
+            delete s.cache.oil;
+            delete s.cache.fuel;
+            s.leftState=s.rightState=null;
+        }
     }
+    s.lastMapLive=!!i.mapLive;
     s.activePage=page;
     if(wide){
         if(page==='media'){

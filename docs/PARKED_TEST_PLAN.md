@@ -10,6 +10,8 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 # Часть 1. По-русски
 
+0.29.2. На стоянке переключите Default, Tyres, Sport, Map, Assisted View и снова Default. Проверьте плавность движения цифр скорости и передачи, отсутствие зависаний и следов предыдущей страницы.
+
 0.29.1. На стоянке проверьте нижнюю строку ID8 M и положение указателей скорости и оборотов. Переключите все десять страниц BC. В Assisted View проверьте, что зелёные деления видны за Z4, а при потере сигнала автомобиль впереди исчезает.
 
 Почти ничего из этого не проверено на машине. Версию 0.2.0 запускали на машине один раз: **вся приборка погасла примерно через 1,5 с после появления слоёв**.
@@ -239,6 +241,8 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 ---
 
 # Part 2. English
+
+0.29.2. While parked, cycle Default, Tyres, Sport, Map, Assisted View and Default. Check for stalls, residual images and smooth speed and gear movement in both directions.
 
 0.29.1. While parked, check the ID8 M lower row and both gauge tips against the readings. Cycle all ten BC pages. In Assisted View, check that any green distance blocks sit behind the Z4 and that the lead car disappears when its signal clears.
 
