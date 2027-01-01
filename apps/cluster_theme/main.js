@@ -52,7 +52,7 @@ mgu.run({
         const eng = ctx.background || startEngine(ctx);         // (wraps ctx.log)
         if (ctx.background) ctx.log = lb.wrap(ctx.log);
         let note = '';
-        const trackPage = eng && new (require('./mt_page').Page)(ctx, eng.track);
+        let trackPage = null;
         const trackSelected = () => eng && eng.targetLook === 'mtrack';
         let trackSettings = false;
         const kick = () => { if (loop && loop.kick) loop.kick(); };
@@ -62,20 +62,28 @@ mgu.run({
             note = result && result.ok ? '' : result ? result.msg : 'Engine unavailable';
             kick();
         };
-        const gallery = new (require('./gallery').Gallery)(ctx.settings, kick, trackPage && ((tab) => {
+        const gallery = new (require('./gallery').Gallery)(ctx.settings, kick, eng && ((tab) => {
+            if (!trackPage) {
+                trackPage = new (require('./mt_page').Page)(ctx,null);
+                trackPage.backToThemes = () => { trackSettings = false; kick(); };
+                trackPage.header = header;
+                trackPage.loop = loop;
+            }
+            // Shared controls use the app settings directly, even on cars
+            // that never assign the M Track theme.
+            if (tab !== 'common' && !trackPage.eng) {
+                trackPage.eng = eng.track;
+                trackPage.g = eng.track.guard.guard;
+            }
             trackSettings = true;
             trackPage.goTab(tab, true);
         }), eng && { on: () => eng.powerOn(), set: setPower });
-        if (trackPage) {
-            trackPage.backToThemes = () => { trackSettings = false; kick(); };
-        }
         // the Log view: 0 = the status page; 1 = the key lines (0.9.9); n > 1 = screen n - 1 of the log as QR codes (read once when the view
         // opens, newest first)
         let logPage = 0, exp = null, keys = null, codes = {};
         function header(cv) {
             if (cv.chrome) cv.chrome.tabs = { tabs: ['Back', 'Home'], sel: -1, badges: (cv.chrome.tabs || {}).badges || [] };
         }
-        if (trackPage) trackPage.header = header;
         function back() {
             if (ctx.display && ctx.display.sheet) return ctx.display.closeSheet();
             if (logPage) { logPage = 0; kick(); return; }
@@ -174,6 +182,5 @@ mgu.run({
             }
             return ctx.ui.image('MAIN_GFX', cv);
         });
-        if (trackPage) trackPage.loop = loop;
     },
 });

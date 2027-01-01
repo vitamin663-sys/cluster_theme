@@ -1,6 +1,6 @@
 'use strict';
 const NskEngine = require('./nsk_engine');
-const { Engine } = require('./mt_engine');
+const { VehicleData } = require('./cluster_vehicle');
 const { KEY, LABEL } = require('./mt_modes');
 const catalog = require('./idv_catalog');
 const { driveMode } = require('./mt_decode');
@@ -13,29 +13,62 @@ class Cluster extends NskEngine {
         this.slot = null;
         this.targetLook = this.select();
         this.owner = null;
-        this.track = new Engine({ log: ctx.log, signals: ctx.signals, settings: ctx.settings,
-            dataDir: ctx.dataDir, socket: process.env.NSK_BENCH === '1' ? process.env.NSK_BENCH_SOCKET : null });
+        // Install the shared decoding profile before any watches start.
+        this.vehicle = new VehicleData(this.sig, this.log, this.now, ctx.signals, ctx.settings);
+        this.sig.vehicle = this.vehicle;
+        this.themeContext = ctx;
+        this.trackScene = null;
         this.intake = new (require('./kit/intake').Intake)(ctx.signals, ctx.log, this.now, () =>
             this.state === 'on' && !!this.owner && this.owner !== 'factory' &&
             this.vs.known && this.vs.state === 10 && !this.vs.drop() && this.powerOn());
-        this.track.panelActive = false;
-        this.track.nativeNotice = () => this._nativeNotice();
-        this.track.readBrakes = () => this.sig.brakeIndicators();
-        this.track.warmWanted = () => this.state === 'on' && (this.owner === 'classic' || this.idv) &&
-            this.settings.get('clusterFamily') === 'auto' && !this.vs.hold() && !this.vs.drop();
         this.sig.onDriveMode = raw => {
             const slot = driveMode(raw);
             if (!slot || slot === this.slot || this.stopped) return;
             this.slot = slot;
             this.routeLook();
         };
-        this.settings.onChange(() => this.routeLook());
+        this.settings.onChange(key => {
+            if (this.trackScene) this.trackScene.applySetting(key);
+            if (key === 'frameRate' && this.owner === 'mtrack' && this.timer) {
+                clearInterval(this.timer);
+                this._startTrackFrames();
+            }
+            this._syncProfile();
+            this.routeLook();
+        });
+        this._syncProfile();
         this.model.configure(this._modelCfg());
+    }
+
+    _syncProfile() {
+        const auto = this.settings.get('clusterFamily') === 'auto';
+        const slots = Object.keys(KEY).map(k => KEY[k]).concat('modeFallback');
+        this.trackAssigned = auto && slots.some(key => this.settings.get(key) === 'mtrack');
+    }
+
+    // Gallery diagnostics and the selected theme share the same panel adapter.
+    get track() {
+        if (!this.trackScene) {
+            const ctx = this.themeContext;
+            const panel = this.trackScene = new (require('./mt_scene').TrackScene)({
+                log:ctx.log, signals:ctx.signals, settings:ctx.settings, now:this.now,
+                data:this.vehicle, dataDir:ctx.dataDir,
+                socket:process.env.NSK_BENCH === '1' ? process.env.NSK_BENCH_SOCKET : null
+            });
+            panel.panelActive = false;
+            panel.nativeNotice = () => this._nativeNotice();
+            panel.readBrakes = () => this.sig.brakeIndicators();
+            panel.warmWanted = () => this.state === 'on' && (this.owner === 'classic' || this.idv) &&
+                this.settings.get('clusterFamily') === 'auto' && !this.vs.hold() && !this.vs.drop();
+        }
+        return this.trackScene;
     }
 
     start() {
         const pending = super.start();
-        this.track.start();
+        // No extra frame loop or warm-up subscriptions. Use the app's
+        // existing vehicle readiness checks even when another theme is visible.
+        if (this.trackAssigned) this.track.observe(this.now());
         this.intakeTimer = this._every(() => this.intake.tick(), 500);
         return pending;
     }
@@ -44,7 +77,7 @@ class Cluster extends NskEngine {
         clearInterval(this.intakeTimer);
         this.intake.stop();
         super.stop(orderly);
-        this.track.stop(!orderly);
+        if (this.trackScene) this.trackScene.stop(!orderly);
     }
 
     // Manual OFF takes priority over drive-ready startup across ignition cycles.
@@ -110,7 +143,7 @@ class Cluster extends NskEngine {
             this.model.configure(this._modelCfg());
             if (this.state !== 'on' && this.state !== 'connecting') return;
             if (this.owner === this.familyOfLook()) return;
-            const stable = (this.owner === 'classic' || this.idv) && this.state === 'on' ? this.track.stableAt : null;
+            const stable = (this.owner === 'classic' || this.idv) && this.state === 'on' && this.trackScene ? this.trackScene.stableAt : null;
             // Retain one visible layer until M Track submits its first frame.
             // M Track needs 63 of the 64 available layers on this connection.
             let previous = null;
@@ -136,7 +169,7 @@ class Cluster extends NskEngine {
                 this.transfer = previous;
             }
             this._teardown('off', 'Changing look', previous);
-            this.track.stableAt = stable;
+            if (this.trackScene) this.trackScene.stableAt = stable;
             if (this.vs.hold() || this.vs.drop()) {
                 if (this.transfer) this.transfer.cr.close();
                 this.transfer = null;
@@ -175,15 +208,10 @@ class Cluster extends NskEngine {
         this.reason = this.owner === 'mtrack' ? 'M Track Custom' : 'BMW original';
         try {
             if (this.owner === 'mtrack') {
+                this.sig.showing().catch(e=>this.log.warn('M Track signals: '+e));
                 this.track.setPanel(true, this.transfer);
                 this.transfer = null;
-                this.timer = this._every(() => {
-                    if (this.owner !== 'mtrack') return;
-                    const d = this.track.decision;
-                    if (this.vs.drop() || d.close || d.reason === 'renderer' || d.reason === 'layerError') {
-                        this.failSafe('M Track: ' + d.reason);
-                    }
-                }, 100);
+                this._startTrackFrames();
             }
             this.liveHandoff = false;
             this._autoOn();
@@ -254,7 +282,7 @@ class Cluster extends NskEngine {
     _input() {
         const input = super._input();
         input.iat = this.intake ? this.intake.read() : null;
-        if (this.track) this.sig.driveTrip.totalReading(this.track.tele.get('odoKm'));
+        this.sig.driveTrip.totalReading(this.vehicle.tele.get('odoKm'));
         input.driveTrip = this.sig.driveTrip.read(this.settings.get('consumptionUnit'));
         return input;
     }
@@ -270,14 +298,14 @@ class Cluster extends NskEngine {
         i.mapStatus = supported ? 'Waiting for map' : 'Map hosting unavailable';
         if (!this._routeWanted()) i.route = null;
         i.modeName = LABEL[this.slot] || null;
-        i.odoKm = this.track.tele.get('odoKm');
-        i.outside = this.track.tele.get('outside');
+        i.odoKm = this.vehicle.tele.get('odoKm');
+        i.outside = this.vehicle.tele.get('outside');
         if (this.owner === 'id8-m') {
-            i.trackData = this.track._snap(this.now());
-            const scale = this.track._scale();
+            i.trackData = this.vehicle.snapshot(this.now());
+            const scale = this.vehicle.scale();
             i.rpmMax = scale.max;
             const R = require('./mt_rpm');
-            const cold = R.coldLimit(i.oil, scale, this.track._coldOpts());
+            const cold = R.coldLimit(i.oil, scale, this.vehicle.coldOptions());
             i.shiftPoint = R.effectiveShiftPoint(scale, cold);
             i.shiftStart = scale.shiftStart;
             if (Number.isFinite(i.trackData.gear) && i.trackData.gear > 0 && i.stage === 'D') {
@@ -297,7 +325,28 @@ class Cluster extends NskEngine {
         this.idv.send(!this._givingWay() && this.sig.healthy(), Math.max(0.2, Math.min(1, level)), this.nativeBar);
     }
 
+    _startTrackFrames() {
+        this.timer = this._every(() => this._tick(), this.track._frameMs());
+    }
+
     _tick() {
+        // Observe drive readiness on the existing cluster timer; never run
+        // a hidden panel or establish another connection to prepare a switch.
+        if (this.owner === 'mtrack') {
+            if (this.state !== 'on') return;
+            if (!this.track.demo) this.vehicle.pollPanel(this.now());
+            this.track.loopGuarded();
+            const d = this.track.decision;
+            if (this.vs.drop() || d.close || d.reason === 'renderer' || d.reason === 'layerError') {
+                this.failSafe('M Track: ' + d.reason);
+            }
+            return;
+        }
+        if (this.trackAssigned && this.track.warmWanted() && !this.track.panelActive) {
+            const t=this.now();
+            if (!this.track.warmAt || t - this.track.warmAt >= 100) this.track.observe(t);
+        }
+
         if (!this.idv) {
             super._tick();
             if (this.pendingTrack && this.state === 'on') this.routeLook();
@@ -324,9 +373,9 @@ class Cluster extends NskEngine {
         this.idv = null;
         this.owner = null;
         this.liveHandoff = false;
-        if (this.track) {
-            this.track.stableAt = null;
-            this.track.setPanel(false);
+        if (this.trackScene) {
+            this.trackScene.stableAt = null;
+            this.trackScene.setPanel(false);
         }
         super._teardown(state, reason);
     }

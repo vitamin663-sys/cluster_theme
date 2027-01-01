@@ -93,6 +93,19 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
     assert.strictEqual(mock.ops.length, 0, 'nothing reaches cluster-render before Show');
     // the car: drive-ready, parked
     const sig = hu.feed;
+    function checkSingleReceiver() {
+        const watches = [];
+        for (const iface of Object.keys(hu.subs)) {
+            for (const sub of hu.subs[iface]) {
+                Object.keys(sub.h).forEach(field=>watches.push(iface+'.'+field));
+            }
+        }
+        for (const field of ['statusEngineSpeed2','statusEngineTemperature','statusCarSpeed2',
+            'statusGearboxDrive','statusFESVehicleDynamicSwitchHMI','statusActualValueTorque2',
+            'statusRangeTankStatus','ExteriorTemperature']) {
+            assert.strictEqual(watches.filter(key=>key.endsWith('.'+field)).length,1,field+' has only one live watch');
+        }
+    }
     const I = { CDS: 'de.bmw.infotainment.vehicle.CDS', V2: 'de.bmw.infotainment.vehicle.Vehicle2', VI: 'de.bmw.infrastructure.VehicleInformation', VC: 'de.bmw.infrastructure.VehicleCondition' };
     await H.waitFor(() => (hu.subs[I.VC] || []).length, 3000, 'subscriptions');
     sig(I.VC, 'VehicleCondition', { statusConditionVehicle: 'FAHREN' });
@@ -197,6 +210,16 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
     }
     assert.deepStrictEqual(seen, ['M', 'ID8', 'ID8M', 'CURVE', 'AMBER', 'HORIZON', 'POKER', 'AUTO']);     // 0.10.0: CURVE last; 0.12.0: AMBER after it; 0.15.0: HORIZON; 0.16.0: POKER
     assert.ok(!log.has(/^E /), 'no error logged: ' + log.lines.filter((l) => /^E /.test(l)).join(' | '));
+    checkSingleReceiver();
+    assert.ok(eng.sig.vehicle === eng.vehicle);
+    const raw = eng.vehicle.tele;
+    assert.strictEqual(typeof eng.vehicle.start, 'undefined', 'no second signal lifecycle');
+    assert.ok(!require.cache[path.join(stage,'source/javascript/mt_fonts.js')], 'no M Track font atlas in a classic scene');
+    assert.strictEqual(raw.get('rpm'), eng.sig.read().rpm);
+    assert.strictEqual(raw.get('speed'), eng.sig.read().speed);
+    const drive = 'de.bmw.infotainment.drivingexcitement.FES';
+    const torque = nm => sig(drive,'statusActualValueTorque2',{actualValueTorqueCrankshaft:(nm+1023.5)*2});
+    const boost = bar => sig(drive,'statusSwitchDriveDynamicSport2',{displayBoostPressure:bar*100});
     // Exercise actual FES notifications through the built app and the mock socket.
     const mode = m => sig('de.bmw.infotainment.drivingexcitement.FES', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: m });
     const feed = () => {
@@ -244,8 +267,24 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
         const swapStart = mock.ops.length;
         start = Date.now();
         mode(1);
-        assert.strictEqual(eng.cr, null);
+        assert.ok(!eng.cr, 'old socket handed off');
         assert.ok(eng.track.panelActive);
+        checkSingleReceiver();
+        assert.strictEqual(eng.track.tele,raw);
+        assert.strictEqual(eng.track.timer,undefined,'no separate M Track timer');
+        feed();
+        assert.strictEqual(eng.track.tele.get('rpm'),800);
+        const count = raw.count.rpm;
+        sig(I.CDS, 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: 12000 });
+        assert.strictEqual(raw.count.rpm, count + 1);
+        assert.strictEqual(eng.sig.read().rpm, 3000);
+        assert.strictEqual(raw.get('rpm'), 3000);
+        torque(380);
+        boost(1.2);
+        assert.strictEqual(raw.get('torque'),380);
+        const high=eng.vehicle.snapshot(eng.now()).peaks;
+        assert.ok(high[0]>160 && high[1]>=380 && high[2]>=1.19);
+        feed();
         const out = eng.track.out;
         assert.strictEqual(out.cr, socket, 'Neskuchno hands its live connection to M Track');
         assert.ok(eng.track.decision.show, 'first M Track frame submitted before returning');
@@ -325,6 +364,28 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
         hu.settings.set('modeComfort','id8-m');
         await H.waitFor(()=>eng.owner==='id8-m' && eng.idv && eng.state==='on' && mock.liveLayers().length===1,4000,'ID8 M on panel');
         assert.strictEqual(eng.idv.page,'default');
+        checkSingleReceiver();
+        sig(I.CDS,'statusEngineTemperature',{temperatureEngineDrive:138,temperatureEngineOilDrive:152});
+        sig(I.VI,'statusGearboxDrive',{statusActualGearDrive:'G4',statusActualStageDrive:'D'});
+        sig('de.bmw.infotainment.KombiIF','statusRangeTankStatus',{mileageKilometre:123456,fluidLevelFuelTank:25,range:180});
+        sig('de.bmw.infrastructure.EnvironmentalInformation','ExteriorTemperature',{temperatureExterior:118});
+        feed();
+        torque(110);
+        boost(0.3);
+        const live=eng._idvInput();
+        assert.strictEqual(live.oil,104);
+        assert.strictEqual(live.trackData.oil,104);
+        assert.strictEqual(live.trackData.coolant,90);
+        assert.strictEqual(live.trackData.rpm,800);
+        assert.strictEqual(live.gear,4);
+        assert.strictEqual(live.odoKm,123456);
+        assert.strictEqual(live.outside,19);
+        assert.ok(Array.isArray(live.setupValues.rows));
+        assert.strictEqual(live.trackData.peaks.length,3);
+        assert.strictEqual(live.trackData.torque,110);
+        assert.ok(live.trackData.peaks[0]>=high[0] && live.trackData.peaks[1]>=high[1] && live.trackData.peaks[2]>=high[2]);
+        assert.strictEqual(eng.track.out,null);
+        assert.strictEqual(eng.track.panelActive,false);
         eng._bcPress(90,'test');
         assert.strictEqual(eng.idv.page,'tyres');
         hu.settings.set('bcWidgets',{'id8-m':{start:'assisted',remember:false,off:['media','map']}});
@@ -333,6 +394,15 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
         assert.strictEqual(eng.idv.page,'gmeter');
         hu.settings.set('modeComfort','g12-chicane');
         await H.waitFor(()=>eng.owner==='g12-chicane' && eng.idv && eng.state==='on',4000,'back to Chicane');
+        checkSingleReceiver();
+        const chicane=eng._idvInput();
+        assert.strictEqual(chicane.odoKm,123456);
+        assert.strictEqual(chicane.outside,19);
+        sig(I.CDS,'statusEngineSpeed2',{actualValueRPMEngineCrankshaft:65535});
+        assert.strictEqual(raw.get('rpm'),null,'invalid RPM must reach both consumers');
+        feed();
+        assert.strictEqual(raw.get('rpm'),800);
+        assert.strictEqual(eng.sig.read().rpm,800);
         hu.settings.set('brightness', 80);
         await H.waitFor(() => mock.layers.get(eng.idv.ref).uniforms.u_light[0] === 0.8, 2000, 'Chicane brightness');
         await H.sleep(1550);
@@ -452,6 +522,9 @@ test('M Track Custom shares the controller and starts hidden with its own page',
         page.draw(common, eng.track.status());
         const keys = common.targets.map(t => t.key);
         assert.ok(keys.includes('set:pressureUnit') && keys.includes('set:consumptionUnit'));
+        for (const key of ['info','bcButton','engineProfile','coldLimit','coldWarmC']) {
+            assert.ok(keys.some(name=>name==='set:'+key || name==='btn:'+key),key+' visible in common settings');
+        }
         const litres = hu.settings.get('tankLitres');
         common.targets.find(t => t.key === 'btn:tankMore').run();
         assert.strictEqual(hu.settings.get('tankLitres'), litres + 1);
@@ -713,6 +786,12 @@ test('gallery: original defaults, assignments, disable, back and overflow', () =
     hit('look:mtrack');
     hit('trackSettings');
     hit('more');
+    const choices = new Recorder(1600, 520);
+    page.draw(choices, setImage, 'Display off');
+    const controls=choices.targets.map(q=>q.key);
+    assert.ok(controls.includes('track:bc') && controls.includes('track:diag') && controls.includes('moreBack'));
+    hit('track:preview');
+    hit('moreBack');
     assert.strictEqual(tab, 'preview');
     const tabs = require(path.join(stage, 'source/javascript/mt_page.js')).TABS;
     assert.ok(!tabs.some(t => t[0] === 'about' || t[0] === 'home'));

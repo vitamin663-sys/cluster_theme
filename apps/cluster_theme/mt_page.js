@@ -15,7 +15,6 @@ const { Recorder } = require('./kit/record');
 const C = require('./mt_config');
 const M = require('./mt_modes');
 const Gd = require('./mt_guard');
-const Pv = require('./mt_preview');
 const Probe = require('./mt_probe');
 const { mono } = require('./mt_clock');
 let Targets = [];
@@ -50,15 +49,14 @@ const CX = 284, CR = 1584;
 /** Characters a line of the Car signals lists has room for (14 px, in capitals too). */
 const CH = 180;
 const TABS = [
-    ['preview', 'Theme preview'], ['look', 'Appearance'], ['rpm', 'RPM'], ['shift', 'Shift lights'],
-    ['bc', 'BC layout'], ['modes', '< BC widgets'], ['diag', 'Diagnostics'],
+    ['preview', 'Preview'], ['look', 'Appearance'], ['rpm', 'RPM'], ['shift', 'Shift lights'],
+    ['bc', 'BC layout'], ['modes', '< More settings'], ['diag', 'Diagnostics'],
 ];
-const COMMON_KEYS = ['notificationMode', 'assistView', 'autoShow', 'brightness', 'nightDim', 'nightLevel', 'speedCal', 'pressureUnit', 'consumptionUnit', 'tankLitres', 'rpmMax', 'redline', 'coldEngine', 'shiftLights', 'shiftStart', 'shiftPoint', 'shiftFlash'];
+const COMMON_KEYS = ['notificationMode', 'assistView', 'autoShow', 'brightness', 'nightDim', 'nightLevel', 'speedCal', 'pressureUnit', 'consumptionUnit', 'tankLitres', 'rpmMax', 'redline', 'coldEngine', 'shiftLights', 'shiftStart', 'shiftPoint', 'shiftFlash', 'info', 'bcButton', 'engineProfile', 'coldLimit', 'coldWarmC'];
 const LOOK_KEYS = ['palette', 'blackLevel', 'revFill', 'frameRate', 'revFeel', 'scaleLabels', 'modeTag', 'speed2', 'strip', 'gearWindowX', 'carBadge', 'badgeWindowX', 'badgeWindowY', 'carHold', 'carSign', 'limSymbol', 'accLook', 'carLim', 'clock24'];
-const RPM_KEYS = ['engineProfile', 'warnBand', 'coldLimit', 'coldWarmC'];
+const RPM_KEYS = ['warnBand'];
 const SHIFT_KEYS = ['gearFlash', 'shiftStyle', 'shiftLead'];
 const BC_KEYS = ['bcMode', 'bcPeekSec', 'leftBlock', 'leftTop', 'leftBottom', 'rightTop', 'rightBottom'];
-const MODE_KEYS = ['clusterFamily', 'modeEcoPro', 'modeEcoInd', 'modeComfort', 'modeComfortPlus', 'modeSport', 'modeSportInd', 'modeSportPlus', 'modeAdaptive', 'modeFallback'];
 const SAFETY_KEYS = ['ccGuard', 'doorView', 'doorSec', 'coldSec', 'speedTimeout', 'watchdog', 'preload'];
 
 // the kit's own chrome (header tabs, the settings list) in the gallery colours
@@ -124,7 +122,7 @@ class Page {
         const ctx = this.ctx, d = ctx.display;
         // a sheet is over the page (ours or the kit's settings) and draws itself: no need for the page's own frames
         if (d && d.sheet && d.canSheet && d.canSheet()) return null;
-        const cv = ctx.canvas(W, H), st = this.eng ? this.eng.status() : null;
+        const cv = ctx.canvas(W, H), st = this.tab !== 'common' && this.eng ? this.eng.status() : null;
         const badges = [];
         if (st && st.demo) badges.push({ text: 'DEMO', color: COL.accent });
         badges.push(st && st.showing ? { text: 'M TRACK ON THE CLUSTER', color: COL.green } : { text: 'BMW CLUSTER', color: COL.dim });
@@ -145,7 +143,12 @@ class Page {
             return;
         }
         if (badges) G.frame(cv, this.ctx.theme(), [], -1, badges);
-        this.rail(cv, bottom, st);
+        if (this.backToThemes) {
+            // The theme gallery already owns navigation and category selection.
+            this.button(cv, 32, 50, 243, 47, '< More settings', () => this.backToThemes(), 'trackBack');
+            cv.text('M Track Custom', 32, 146, 24, COL.text, { literal: true });
+            cv.text('Theme settings', 32, 181, 18, COL.dim, { literal: true });
+        } else this.rail(cv, bottom, st);
         const body = this[this.tab + 'Tab'];
         if (body) body.call(this, cv, bottom, st);
         if (this.note && mono() - this.noteAt < 3500) {
@@ -481,7 +484,7 @@ class Page {
     previewTab(cv, bottom, st) {
         const eng = this.eng;
         const k = Math.min((CR - CX) / 1920, (bottom - 140) / 720), w = 1920 * k, x = CX + (CR - CX - w) / 2;
-        if (eng) Pv.draw(cv, x, 62, k, eng.previewModel());
+        if (eng) require('./mt_preview').draw(cv, x, 62, k, eng.previewModel());
         const by = 62 + 720 * k + 26, bh = 48;
         if (st && st.demo) this.button(cv, CX, by, 190, bh, 'Stop demo', () => eng.stopDemo('stopped'), 'pdemo', 'warn');
         else this.button(cv, CX, by, 190, bh, 'Play demo', () => { const r = eng && eng.startDemo(); if (r) this.flash(r); }, 'pdemo', 'primary');
@@ -552,11 +555,6 @@ class Page {
         const sig = bc.available ? 'BC button signal: seen (' + (bc.source || 'waiting for a press') + ')' : 'BC button signal: none from the car yet';
         cv.text(sig + ' \u00b7 ' + bc.clicks + ' presses \u00b7 last ' + ago + (bc.mode === 'mtrack' && bc.page ? ' \u00b7 page ' + bc.page : '') + (bc.peekLeft ? ' \u00b7 peek ' + Math.ceil(bc.peekLeft / 1000) + ' s' : ''), CX, bottom - 40, 15, COL.dim, { literal: true });
         cv.text('M Track only watches the BC button; BMW\'s own BC keeps working. BMW\'s BC card cannot show beside a full theme (docs/BC-MENU.md).', CX, bottom - 14, 14, COL.faint, { literal: true });
-    }
-    modesTab(cv, bottom, st) {
-        this.title(cv, CX, 74, 'Driving modes');
-        this.rows(cv, MODE_KEYS, CX, 88, (CR - CX - 16) / 2, 2, bottom - 40);
-        cv.text('Now: ' + (st && st.mode ? M.LABEL[st.mode] : st && st.modeRaw !== null ? 'a mode M Track does not know' : 'no driving mode from the car') + (st && st.modeRaw !== null ? ' (the car says ' + st.modeRaw + ')' : '') + ' \u00b7 ' + (st ? (st.theme === 'mtrack' ? 'M Track' : 'BMW cluster') : ''), CX, bottom - 14, 16, COL.accentHi, { literal: true });
     }
     diagTab(cv, bottom, st) {
         const eng = this.eng;

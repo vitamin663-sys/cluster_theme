@@ -392,6 +392,7 @@ class Signals {
 
     /** 0.19.1: once a second: a provider back after more than GONE_MS away: its state-like values (no age limit) are none until sent again. */
     _watchProviders() {
+        if (this.vehicle) this.vehicle.refresh(this.now());
         if (!this._up(MEDIA)) {
             this.media.reset();
             delete this.store.title;
@@ -458,11 +459,18 @@ class Signals {
         this.closeLead = require('./cluster_lead').listen(this.lead);
         handlers[GAP] = { DataFrontVehicle: v => this.lead.direct(v) };
         handlers[CDS] = {
-            statusEngineSpeed2: (v) => this._put('rpm', raw(v && v.actualValueRPMEngineCrankshaft, 0.25, 0, 65535)),
+            statusEngineSpeed2: (v) => {
+                const rpm = raw(v && v.actualValueRPMEngineCrankshaft, 0.25, 0, 65535);
+                this._put('rpm', rpm);
+                return rpm;
+            },
             statusEngineTemperature: (v) => {
                 const c = raw(v && v.temperatureEngineDrive, 1, -48, 255), oi = raw(v && v.temperatureEngineOilDrive, 1, -48, 255);
-                this._put('coolant', c !== null && c > -41 && c < 216 ? c : null);
-                this._put('oil', oi !== null && oi > -41 && oi < 216 ? oi : null);
+                const coolant = c !== null && c > -41 && c < 216 ? c : null;
+                const oil = oi !== null && oi > -41 && oi < 216 ? oi : null;
+                this._put('coolant', coolant);
+                this._put('oil', oil);
+                return {coolant, oil};
             },
         };
         // 0.22.0: the counter of injected fuel -> l/h (null: not known yet, not a value)
@@ -476,6 +484,7 @@ class Signals {
             const speed = raw(v && v.speedVehicleCentreOfGravity, 0.015625, 0, 65535);
             this._put('speed', speed);
             this.driveTrip.speed(speed, this.now());
+            return speed;
         } };
         handlers[VINFO] = {
             statusGearboxDrive: (v) => {
@@ -659,13 +668,20 @@ class Signals {
             };
         });
 
+        // Built-in handlers must pass the standard whitelist. The optional
+        // app profile can add only fields in the app's installed signal config.
+        Object.keys(handlers).forEach(iface => {
+            Object.keys(handlers[iface]).forEach(f => {
+                if (!WHITELIST[iface] || !WHITELIST[iface][f]) throw new Error('not whitelisted: ' + iface + '.' + f);
+            });
+        });
+        if (this.vehicle) this.vehicle.attach(handlers);
         const watch = (iface, n) => {
-            // the whitelist is the gate: a field that is not in it is never subscribed
-            Object.keys(handlers[iface]).forEach((f) => { if (!WHITELIST[iface] || !WHITELIST[iface][f]) throw new Error('not whitelisted: ' + iface + '.' + f); });
             const opt = POLL_MS[iface] ? { pollMs: POLL_MS[iface] } : undefined;
             return Promise.resolve(this.ctx.signals.watch(iface, INSTANCES[iface] || '1', handlers[iface], this.log, opt)).then((res) => {
                 if (LATE[iface] && n !== this.lateN) { if (res && res.shutdown) res.shutdown(); return; }       // hidden again meanwhile
                 this.subs[iface] = res;
+                if (this.vehicle) this.vehicle.subscribed(iface, res && res.error);
                 this.log.info('signal ' + iface.split('.').pop() + (res && res.error ? ' error: ' + res.error : ' subscribed'));
             }, (e) => this.log.warn('signal ' + iface + ': ' + (e && e.message || e)));
         };
@@ -690,7 +706,9 @@ class Signals {
         Object.keys(LATE).forEach((iface) => { const s = this.subs[iface]; delete this.subs[iface]; try { if (s && s.shutdown) s.shutdown(); } catch (e) { /* gone */ } });
     }
 
-    stop() { if(this.closeLead)this.closeLead(); this.lead.inputs={}; this.msa.reset(); this.turns.reset(); this.timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); this.timers = []; }
+    stop() {
+        if (this.vehicle) this.vehicle.stop();
+        if(this.closeLead)this.closeLead(); this.lead.inputs={}; this.msa.reset(); this.turns.reset(); this.timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); this.timers = []; }
 
     /** Per-signal cycle times seen so far (the logger's source). */
     cycles() {

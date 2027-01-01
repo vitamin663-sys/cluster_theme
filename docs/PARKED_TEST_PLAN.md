@@ -10,6 +10,8 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 # Часть 1. По-русски
 
+0.30.0. На стоянке сравните обороты, передачу и масло в M Track и ID8 M, пробег и наружную температуру в Chicane. Проверьте порядок BC, общие настройки, штатные сообщения и возврат штатного дисплея.
+
 0.29.4. На стоянке включите ID8 M и дважды переключите все страницы. Проверьте смену без затухания, карту и возврат на Default.
 
 0.29.1. На стоянке проверьте нижнюю строку ID8 M и положение указателей скорости и оборотов. Переключите все десять страниц BC. В Assisted View проверьте, что зелёные деления видны за Z4, а при потере сигнала автомобиль впереди исчезает.
@@ -241,6 +243,8 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 ---
 
 # Part 2. English
+
+0.30.0. Parked, check RPM, gear and oil in M Track and ID8 M, then the odometer and outside temperature in Chicane. Check BC order, common settings, original warnings and return to factory.
 
 0.29.4. While parked, activate ID8 M and cycle all pages twice. Check instant BC changes, map cutouts and a clean return to Default.
 

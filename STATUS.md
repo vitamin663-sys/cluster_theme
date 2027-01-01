@@ -1,3 +1,7 @@
+Jan 2 2027 (0.30.0, shared vehicle signals, bench only)
+
+All themes now share the same subscriptions. The selected panel supplies the only drawing loop. M Track appearance and diagnostics open from the gallery. Keep existing widget profiles, vehicle units and mode assignments.
+
 Jan 2 2027 (0.29.4, ID8 M, bench only)
 
 Switch BC pages directly. Decode artwork on demand, retain one widget face and refresh only the centre for shared backgrounds.

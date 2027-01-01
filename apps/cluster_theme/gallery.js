@@ -91,7 +91,20 @@ class Gallery {
         label(cv, t.name, 56, 355, 31, white);
         label(cv, 'Saved automatically for this theme', 56, 400, 20, muted);
         label(cv, 'Default BC page', 56, 464, 19, muted);
-        label(cv, (t.names || widgetNames)[profile.start] || 'None', 509, 464, 20, blue, 'right');
+        label(cv, (t.id === 'mtrack' ? trackNames : t.names || widgetNames)[profile.start] || 'None', 509, 464, 20, blue, 'right');
+        if (t.id === 'mtrack') {
+            // The same BC list, common settings and back stack as every other
+            // theme. Only controls specific to the M artwork live here.
+            const groups = [
+                ['look', 'Appearance'], ['rpm', 'RPM scale'], ['shift', 'Shift lights'],
+                ['bc', 'BC layout'], ['preview', 'Preview'], ['diag', 'Diagnostics']
+            ];
+            groups.forEach(([key, title], i) => {
+                const x = 560 + (i % 2) * 508, y = 112 + Math.floor(i / 2) * 104;
+                button(cv, x, y, 493, 88, title, 'track:' + key, () => this.openTrack(key));
+            });
+            return;
+        }
         choices.forEach(([key,title,desc],index) => {
             const y = 112 + index * 105;
             const page = key.startsWith('page:') ? key.slice(5) : '';
@@ -154,8 +167,7 @@ class Gallery {
         label(cv, 'Remember last page', 54, 402, 21, white);
         button(cv, 385, 370, 125, 46, p.remember ? 'ON' : 'OFF', 'remember',
             () => save({ remember: !p.remember }), p.remember);
-        if (mt && this.openTrack) button(cv, 54, 438, 458, 48, 'More settings', 'more', () => this.openTrack('preview'));
-        else button(cv, 54, 438, 458, 48, 'More settings', 'more', () => { this.more = true; this.kick(); });
+        button(cv, 54, 438, 458, 48, 'More settings', 'more', () => { this.more = true; this.kick(); });
         const size = 6;
         if (this.widgetTheme !== t.id) { this.widgetTheme = t.id; this.widgetOffset = 0; }
         if (p.order.length > size) {

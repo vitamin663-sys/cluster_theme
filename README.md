@@ -1,8 +1,12 @@
 # Cluster Theme
 
-**Status: 0.29.4, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+**Status: 0.30.0, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
 
-## ID8 M · 0.29.4
+## Shared vehicle data · 0.30.0
+
+The common receiver owns one subscription per vehicle field across themes. M Track uses the same controller and panel timer. Select M Track in the theme gallery to manage BC pages and open More settings for its appearance, shift lights, layout, preview or diagnostics. Common settings controls units, engine limits and the BC button. Existing profiles are preserved.
+
+## ID8 M
 
 The 1920 × 720 face and BC artwork are generated from the local v34 preview. To refresh them, run `node tools/import_id8.js /path/to/G87-v34.html /path/to/headless_shell` from the repository with the existing artwork module in place. The export retains supplemental live symbols and strips sample readings. The car loads the generated artwork and draws live values with the native renderer.
 
