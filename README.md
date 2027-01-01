@@ -1,8 +1,8 @@
 # Cluster Theme
 
-**Status: 0.29.2, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+**Status: 0.29.3, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
 
-## ID8 M · 0.29.2
+## ID8 M · 0.29.3
 
 The 1920 × 720 face and BC artwork are generated from the local v34 preview. To refresh them, run `node tools/import_id8.js /path/to/G87-v34.html /path/to/headless_shell` from the repository with the existing artwork module in place. The export retains supplemental live symbols and strips sample readings. The car loads the generated artwork and draws live values with the native renderer.
 

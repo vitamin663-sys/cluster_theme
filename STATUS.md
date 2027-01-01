@@ -1,3 +1,7 @@
+Jan 2 2027 (0.29.3, startup recovery, bench only)
+
+The owner reported failure to activate and intermittent crashes in 0.29.2. Restore the 0.29.1 renderer and original BC fades, removing the additional GPU texture and shader path. Vehicle confirmation pending.
+
 Jan 2 2027 (0.29.2, ID8 M, bench only)
 
 Move the 260 ms BC fade to the GPU. Reuse common backgrounds and animate the speed, gear and centre lines when opening and closing widgets.
