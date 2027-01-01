@@ -543,6 +543,45 @@ test('M Track Custom shares the controller and starts hidden with its own page',
     } finally { eng.stop(false); }
 });
 
+test('ID8 M: factory gear, stop-start, both brakes and a silent map on signal loss', () => {
+    const lib=n=>require(path.join(stage,'source/javascript',n));
+    const theme=lib('idv_catalog').findTheme('id8-m');
+    const settings={gearWindowX:1380};
+    const scene=new (lib('idv7').Scene)(theme,{get:key=>settings[key]});
+    const input={brakes:{showParkingBrake:true,showAutoHold:true},msa:{icon:'active'},
+        turnSignals:{left:true,right:true},limitSign:120,clock:{h:12,m:34},outside:-7.5};
+    function rows(cv,left,right,top,bottom,channel){
+        const hits=[];
+        for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+            if(cv.d[4*(y*cv.w+x)+channel]>180){hits.push(y);break;}
+        }
+        return hits;
+    }
+    for(const x of [1380,1500]){
+        settings.gearWindowX=x;
+        scene.update(input);
+        const panel=scene.preview();
+        const park=rows(panel,30,117,540,630,0),hold=rows(panel,30,125,620,665,1);
+        assert.ok(park.length>25&&hold.length>10&&park[park.length-1]+12<hold[0]);
+        assert.ok(rows(panel,x+80,x+168,650,715,1).length>40,'ISG beside the cutout');
+        assert.ok(rows(panel,1700,1888,680,715,0).length>18,'outside temperature');
+        assert.ok(rows(panel,620,659,706,715,0).length>0,'speed sign bottom rim');
+        assert.strictEqual(rows(panel,30,115,510,560,0).length,0,'no duplicate parking light');
+        assert.ok(rows(panel,783,878,10,90,1).length>45,'left turn');
+        assert.ok(rows(panel,1090,1200,10,90,1).length>45,'right turn');
+        assert.strictEqual(panel.d[4*(690*1920+x+40)+3],0);
+    }
+    scene.page='map';
+    scene.update(Object.assign({},input,{mapLive:true}));
+    assert.deepStrictEqual(scene.mapWindow,theme.mapRect);
+    const live=Buffer.from(scene.art.d);
+    scene.update(Object.assign({},input,{mapLive:false,mapStatus:'Waiting for map'}));
+    assert.strictEqual(scene.mapWindow,null);
+    assert.ok(live.equals(Buffer.from(scene.art.d)),'no standby label on loss of map');
+    scene.update(Object.assign({},input,{mapLive:true}));
+    assert.deepStrictEqual(scene.mapWindow,theme.mapRect,'map window restored on reconnect');
+});
+
 test('ID8 M: panel bounds, parked gauge tips, BC redraw and tyre layers', () => {
     const lib = n => require(path.join(stage,'source/javascript',n));
     const { Scene }=lib('idv7');
@@ -550,7 +589,7 @@ test('ID8 M: panel bounds, parked gauge tips, BC redraw and tyre layers', () => 
     const scene=new Scene(theme,{get:()=>undefined,set:()=>{}});
     assert.deepStrictEqual(scene.box,{x:0,y:0,w:1920,h:720});
     assert.strictEqual(scene.box.w*theme.view.source.h,scene.box.h*theme.view.source.w);
-    assert.deepStrictEqual(theme.mapRect,[698,125,569,370]);
+    assert.deepStrictEqual(theme.mapRect,[685,135,597,389]);
     const stopped={speed:0,rpm:0,stage:'P',oil:100,fuel:26};
     scene.update(stopped);
     // Tick locations are measured from the original dial, independent of the BC layout.
@@ -577,10 +616,15 @@ test('ID8 M: panel bounds, parked gauge tips, BC redraw and tyre layers', () => 
     assert.strictEqual(cv.d[3],255);
     assert.strictEqual(cv.d[(719*1920+960)*4+3],255,'full lower row');
     let clockPixels=0;
-    for(let y=623;y<651;y++)for(let x=99;x<225;x++){
+    for(let y=678;y<706;y++)for(let x=99;x<225;x++){
         if(cv.d[(y*cv.w+x)*4]>190)clockPixels++;
     }
-    assert.ok(clockPixels>50,'v34 clock stays at its original 720p baseline');
+    assert.ok(clockPixels>50,'clock sits in the bottom strip');
+    for(let y=660;y<720;y++){
+        for(let x=1379;x<=1460;x++){
+            assert.strictEqual(cv.d[(y*cv.w+x)*4+3],x===1379||x===1460?255:0,'factory gear window');
+        }
+    }
     const lowerBody=4*(406*cv.w+953);
     assert.ok(scene.art.d[lowerBody+2]>140,'BC car lower body stays blue');
     assert.ok(scene.pictures.face2 && scene.pictures.unitbar);

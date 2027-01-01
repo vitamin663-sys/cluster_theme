@@ -1,6 +1,10 @@
 # Cluster Theme
 
-**Status: 0.30.1, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+**Status: 0.30.2, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+
+## ID8 M · 0.30.2
+
+The gauges and BC widgets are 5% larger. The bottom row leaves the BMW gear visible. Use the shared M Track and ID8 M gear position setting to align the opening with the car. The map stays quiet while waiting for a signal.
 
 ## ID8 M · 0.30.1
 

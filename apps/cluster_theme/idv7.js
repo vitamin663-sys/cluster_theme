@@ -77,6 +77,36 @@ function changedBounds(art, cv, x, y, topRow=0, endRow=cv.h) {
     }
     return right<0 ? null : {x:x+left,y:y+top,w:right-left+1,h:bottom-top+1};
 }
+// ID8 keeps the small footer glyphs at native resolution. The left lamp
+// stack moves with the clock. The map and native cutouts use panel coordinates.
+function dialSource(d) {
+    // The unused area between the two surfaces samples the solid background.
+    return `vec2 src=(panelPoint-vec2(960.,${d.top}.))/${d.scale}+vec2(960.,0.);
+    if(panelPoint.y>=${d.split+d.drop}. || (panelPoint.x<${d.lampsX}. && panelPoint.y>=${d.lampsY+d.drop}.))
+        src=panelPoint-vec2(0.,${d.drop}.);
+    else if(src.y<0. || src.y>=${d.split}. || (src.x<${d.lampsX}. && src.y>=${d.lampsY}.)) src=vec2(960.,0.);
+    vec2 uv=src/vec2(1920.,720.);`;
+}
+function dialPreview(cv,d,gx) {
+    const out=new Canvas(cv.w,cv.h), g=d.gear;
+    const columns=[];
+    for(let x=0;x<cv.w;x++)columns.push(Math.floor(960+(x+.5-960)/d.scale));
+    for(let y=0;y<cv.h;y++){
+        const row=Math.floor((y+.5-d.top)/d.scale);
+        for(let x=0;x<cv.w;x++){
+            if(y>=g.y&&y<g.y+g.h&&x>=gx&&x<gx+g.w)continue;
+            const footer=y>=d.split+d.drop||(x<d.lampsX&&y>=d.lampsY+d.drop);
+            const blank=row<0||row>=d.split||(columns[x]<d.lampsX&&row>=d.lampsY);
+            const src=footer?(y-d.drop)*cv.w+x:blank?960:row*cv.w+columns[x];
+            const j=4*src, k=4*(y*cv.w+x);
+            out.d[k]=cv.d[j];
+            out.d[k+1]=cv.d[j+1];
+            out.d[k+2]=cv.d[j+2];
+            out.d[k+3]=cv.d[j+3];
+        }
+    }
+    return out;
+}
 function shader(bars, view, packedRGB, widgets) {
     const box = view ? view.panel : defaultBox;
     const lines = ['precision highp float;', 'varying vec2 v_uv;', 'uniform sampler2D u_art;',
@@ -90,9 +120,16 @@ function shader(bars, view, packedRGB, widgets) {
         if (b.track) lines.push('rgb=' + color(b.track) + ';');
         lines.push('if(p.y>=' + (b.y+b.h) + '.-' + f + '*' + b.h + '.)rgb=' + color(b.fill) + ';}');
     });
-    if (view) {
+    if (view && !view.dial) {
         const a = view.source;
         lines.push('vec2 uv = (vec2('+a.x+'.,'+a.y+'.) + v_uv * vec2('+a.w+'.,'+a.h+'.)) / vec2(1920.,720.);');
+    }
+    if (view && view.dial) {
+        const g=view.dial.gear;
+        lines.push('vec2 panelPoint=v_uv*vec2(1920.,720.);',
+            `if(panelPoint.y>=${g.y}. && panelPoint.y<${g.y+g.h}. &&
+                panelPoint.x>=u_light.w && panelPoint.x<u_light.w+${g.w}.){gl_FragColor=vec4(0.);return;}`,
+            dialSource(view.dial));
     }
     if (widgets) {
         lines.push('vec2 pixel=floor(uv*vec2(1920.,720.));',
@@ -189,6 +226,7 @@ class Scene {
         theme.components.forEach(c => { if (c.type === 'image' && !c.conditional) delete pic[c.props.asset]; });
         this.box = adapter.view ? adapter.view.panel : defaultBox;
         this.packedRGB = theme.packedRGB;
+        this.dial = adapter.view && adapter.view.dial;
         this.fs = shader(this.bars, adapter.view, this.packedRGB, this.widgets);
     }
     refresh(first) {
@@ -310,7 +348,8 @@ class Scene {
         const box = this.box;
         const [x,y,w,h] = this.mapWindow || [box.x,box.y,0,0];
         uniform('u_map',[(x-box.x)/box.w,(y-box.y)/box.h,(x+w-box.x)/box.w,(y+h-box.y)/box.h]);
-        uniform('u_light',[brightness,visible ? 1 : 0,nativeBar ? 1 : 0,0]);
+        // ID8 M uses the spare fourth component for the calibrated BMW gear cutout.
+        uniform('u_light',[brightness,visible ? 1 : 0,nativeBar ? 1 : 0,this.dial ? this.dial.gearX(this.get) : 0]);
         for (let i=0;i<this.fill.length;i+=4) uniform('u_b'+(i/4),this.fill.slice(i,i+4).concat([0,0,0]).slice(0,4));
     }
     // Software preview uses the same prepared artwork and normalised fills.
@@ -324,6 +363,7 @@ class Scene {
         });
         cv.blit(this.art,0,0);
         const view = this.adapter.view;
+        if (this.dial) return dialPreview(cv,this.dial,this.dial.gearX(this.get));
         if (!view || (view.source.x===0 && view.source.y===0 && view.source.w===cv.w && view.source.h===cv.h)) return cv;
         const src = view.source, dst = view.panel, panel = new Canvas(1920,720);
         // Match the panel texture's bilinear sampling at pixel centres.
