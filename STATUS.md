@@ -1,3 +1,7 @@
+Jan 2 2027 (0.29.4, ID8 M, bench only)
+
+Switch BC pages directly. Decode artwork on demand, retain one widget face and refresh only the centre for shared backgrounds.
+
 Jan 2 2027 (0.29.3, startup recovery, bench only)
 
 The owner reported failure to activate and intermittent crashes in 0.29.2. Restore the 0.29.1 renderer and original BC fades, removing the additional GPU texture and shader path. Vehicle confirmation pending.

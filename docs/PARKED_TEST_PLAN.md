@@ -10,7 +10,7 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 # Часть 1. По-русски
 
-0.29.3. На стоянке проверьте версию, выберите ID8 M для текущего режима, включите App On и переключите страницы BC. Проверьте возврат штатного экрана при отключении.
+0.29.4. На стоянке включите ID8 M и дважды переключите все страницы. Проверьте смену без затухания, карту и возврат на Default.
 
 0.29.1. На стоянке проверьте нижнюю строку ID8 M и положение указателей скорости и оборотов. Переключите все десять страниц BC. В Assisted View проверьте, что зелёные деления видны за Z4, а при потере сигнала автомобиль впереди исчезает.
 
@@ -242,7 +242,7 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 
 # Part 2. English
 
-0.29.3. While parked, verify the installed version, select ID8 M for the current mode, toggle App On and cycle BC. Confirm the stock display returns on deactivation.
+0.29.4. While parked, activate ID8 M and cycle all pages twice. Check instant BC changes, map cutouts and a clean return to Default.
 
 0.29.1. While parked, check the ID8 M lower row and both gauge tips against the readings. Cycle all ten BC pages. In Assisted View, check that any green distance blocks sit behind the Z4 and that the lead car disappears when its signal clears.
 

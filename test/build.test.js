@@ -517,7 +517,6 @@ test('ID8 M: panel bounds, parked gauge tips, BC redraw and tyre layers', () => 
             accSymbol:true,gapBars:blocks,cruise:{state:'on',speed:100}});
         const input={...stopped,speed:100,assisted};
         scene.update(input);
-        if(scene.fade){scene.fade.at-=500;scene.update(input);}
         return Buffer.from(scene.art.d);
     };
     const region=(frame,y)=>frame.subarray((1920*y+965)*4,(1920*y+1005)*4);
@@ -533,13 +532,9 @@ test('ID8 M: panel bounds, parked gauge tips, BC redraw and tyre layers', () => 
     assert.ok(region(follow(4,0),295).equals(region(full,295)),'lost contact clears the car');
     scene.page='map';
     scene.update(stopped);
-    scene.fade=null;
-    scene.update(stopped);
     const center=(258*1920+976)*4+3;
     assert.strictEqual(scene.art.d[center],0,'map opening must clear the previous widget');
     scene.page='media';
-    scene.update(stopped);
-    scene.fade=null;
     scene.update(stopped);
     assert.strictEqual(scene.art.d[center],255,'media must restore the opaque widget');
     scene.page='default';
@@ -548,6 +543,32 @@ test('ID8 M: panel bounds, parked gauge tips, BC redraw and tyre layers', () => 
         const at=(y*1920+x)*4;
         assert.ok(original.slice(at,at+245*4).equals(Buffer.from(scene.art.d.buffer,at,245*4)), 'rail did not return to zero at '+x+','+y);
     }
+});
+
+test('ID8 M: BC changes immediately, decodes pages on demand and reuses the common face', () => {
+    const lib=n=>require(path.join(stage,'source/javascript',n));
+    const theme=lib('idv_catalog').findTheme('id8-m');
+    const scene=new (lib('idv7').Scene)(theme,{get:()=>undefined,set:()=>{}});
+    const input={speed:80,rpm:2200,stage:'D',gear:4};
+    scene.page='default';
+    scene.update(input);
+    assert.ok(!scene.regions.some(r=>r.rect.w===1330),'base is already in the initial upload');
+    assert.strictEqual(typeof Object.getOwnPropertyDescriptor(scene.pictures,'wide').get,'function');
+    scene.page='tyres';
+    scene.update(input);
+    const tyres=scene.pictures.tyres;
+    scene.page='sport';
+    scene.update(input);
+    assert.deepStrictEqual(scene.regions.map(r=>r.rect),[{x:681,y:96,w:624,h:444}]);
+    assert.ok(!scene.fade);
+    scene.update(input);
+    assert.strictEqual(scene.regions.length,0);
+    scene.page='tyres';
+    scene.update(input);
+    assert.notStrictEqual(scene.pictures.tyres,tyres,'previous face was evicted');
+    scene.page='assisted';
+    scene.update(input);
+    assert.ok(scene.regions.some(r=>r.rect.w===1330),'road replaces common background');
 });
 
 test('ID8 M: independent mode, ten BC pages, direct inputs, bounds and missing-signal handling', () => {
@@ -574,7 +595,6 @@ test('ID8 M: independent mode, ten BC pages, direct inputs, bounds and missing-s
     for (const page of adapter.pages) {
         assert.strictEqual(scene.page,page);
         scene.update(input);
-        if(scene.fade){scene.fade.at-=500;scene.update(input);}
         assert.ok(scene.cache.velocity.value.indexOf('102')>=0);
         assert.strictEqual(scene.cache.gear.value,'4');
         for(const region of scene.regions) {

@@ -2,7 +2,7 @@
 // v34 on the native 1920 x 720 cluster. The body, all BC layers and SVG
 // glyphs come from the same local original (tools/import_id8.js).
 const { Canvas } = require('./kit/canvas');
-const { text:kitText, clamp, sub } = require('./idv7');
+const { text:kitText, clamp, sub, put } = require('./idv7');
 const { powerPS } = require('./mt_decode');
 const { id8Setup } = require('./mt_setup');
 const { temperatureRows } = require('./temperatures');
@@ -25,7 +25,7 @@ const ratio=1920/1600;
 const px=v=>Math.round(v*ratio);
 function data(){
     const images=require('./id8_m_art');
-    return {assets:images,colors:{},components:[{id:'base',type:'image',x:0,y:0,props:{asset:'base'}}]};
+    return {lazy:true,opaqueBase:true,pages,assets:images,colors:{},components:[{id:'base',type:'image',x:0,y:0,props:{asset:'base'}}]};
 }
 function prepare(s){
     s.peaks=[0,0,0];
@@ -477,30 +477,32 @@ function contents(i,id) {
     default: return null;
     }
 }
-function fade(dst,old,alpha){
-    for(let j=0;j<dst.d.length;j++)dst.d[j]=old.d[j]+(dst.d[j]-old.d[j])*alpha;
+// Shared BC pages have the same cutouts, rails and gauge backing.
+function layoutFor(page){
+    if(page==='default')return 'closed';
+    return page==='map'||page==='assisted'?page:'wide';
 }
 function body(s,i,get,v,cruise){
     const page=get('info')===false?'default':s.page;
     const wide=page!=='default';
-    const key=wide?page:'closed',now=Date.now();
-    const changed=s.layout!==key;
-    if(changed){
-        const before=s.layout;
-        if(wide&&before&&before!=='closed')s.fade={prev:sub(s.art,681,96,624,444),at:now};
-        else s.fade=null;
+    const key=layoutFor(page);
+    if(s.layout!==key){
+        const initial=s.layout===null;
         s.layout=key;
         delete s.cache.widget;
         delete s.cache.velocity;
         delete s.cache.gear;
         // Original fixed BC surfaces. The HUD itself is never resampled.
-        const background=s.pictures[page==='map'||page==='assisted'?page:'wide'];
-        for(const r of s.levelBacks)s.art.blit(r.base,r.x,r.y);
-        synced(s,'layout',315,78,1330,524,key,cv=>{
-            // The map has a transparent opening for the live navigation surface.
-            // Copy alpha too, otherwise the default face shows through the opening.
-            if(wide)cv.d.set(background.d);
-        });
+        // The first default frame is already in the base texture.
+        if(initial&&!wide){
+            // Save the closed face before speed and gear are added, without
+            // uploading the pixels that are already on the panel.
+            s.cache.layout={bg:sub(s.art,315,78,1330,524),value:key};
+        }else{
+            for(const r of s.levelBacks)s.art.blit(r.base,r.x,r.y);
+            // Copy the immutable face directly, including the transparent map opening.
+            s.patch('layout',{x:315,y:78,w:1330,h:524},key,()=>{},wide?s.pictures[key]:null);
+        }
         // Overlapping fuel and oil cutouts use this page as their backing.
         delete s.cache.oil;
         delete s.cache.fuel;
@@ -519,17 +521,15 @@ function body(s,i,get,v,cruise){
             s.albumURL=''; s.album=null;
         }
         const values=contents(i,page);
-        const mix=s.fade?fraction((now-s.fade.at)/260):1;
         const turn=i.route&&i.route.active&&i.route.turn;
-        const stamp=JSON.stringify([page,values,page==='sport'&&s.peaks,(page==='map'||page==='assisted')&&turn,mix]);
+        const stamp=JSON.stringify([page,values,page==='sport'&&s.peaks,(page==='map'||page==='assisted')&&turn]);
         synced(s,'widget',681,96,624,444,stamp,cv=>{
-            if(page!=='assisted'&&page!=='map')cv.blit(s.pictures[page],0,0);
+            if(page!=='assisted'&&page!=='map')cv.d.set(s.pictures[page].d);
             const layer=sub(cv,17,0,570,444);
             renderWidget(live(layer),s,page,i,values);
-            cv.blit(layer,17,0);
-            if(mix<1)fade(cv,s.fade.prev,mix);
+            if(page==='map')cv.blit(layer,17,0);
+            else put(cv,layer,17,0);
         });
-        if(mix===1)s.fade=null;
     }
     cluster(s,i,wide,v,cruise);
 }

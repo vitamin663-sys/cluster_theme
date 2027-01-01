@@ -71,17 +71,41 @@ class Scene {
             if (!/^#[0-9a-f]{6}$/i.test(value)) throw Error('Unsupported palette value');
             return value;
         };
+        // Decode ID8 M artwork on first use. Only one large BC face needs to
+        // stay decoded; the common background and small instruments are reused.
+        let lastPage, face;
         Object.keys(theme.assets).forEach(key => {
             const a = theme.assets[key];
-            pic[key] = { w: a.w, h: a.h, d: inflateSync(Buffer.from(a.rgba, 'base64')) };
-            if (pic[key].d.length !== a.w*a.h*4) throw Error('Invalid IDV7 picture');
+            const decode = () => {
+                const d = inflateSync(Buffer.from(a.rgba, 'base64'));
+                if (d.length !== a.w*a.h*4) throw Error('Invalid IDV7 picture');
+                return { w:a.w, h:a.h, d };
+            };
+            if (!theme.lazy) pic[key] = decode();
+            else if (theme.pages.includes(key)) {
+                Object.defineProperty(pic,key,{get:()=>{
+                    if (lastPage !== key) {
+                        face = decode();
+                        lastPage = key;
+                    }
+                    return face;
+                }});
+            } else Object.defineProperty(pic,key,{configurable:true,get:()=>{
+                const image=decode();
+                Object.defineProperty(pic,key,{value:image,configurable:true});
+                return image;
+            }});
         });
         theme.components.forEach(c => {
             this.items[c.id] = c;
             if (c.type === 'gauge.bar') this.bars.push(Object.assign({}, c, {
                 track: c.props.track.show && ink(c.props.track.color), fill: ink(c.props.fill.color)
             }));
-            if (c.type === 'image' && !c.conditional) art.blit(pic[c.props.asset], c.x, c.y);
+            if (c.type === 'image' && !c.conditional) {
+                const source = pic[c.props.asset];
+                if (theme.opaqueBase && c.id === 'base') art.d.set(source.d);
+                else art.blit(source,c.x,c.y);
+            }
             if (c.type === 'rect' && c.props.fill !== '$background') art.fillRect(c.x,c.y,c.w,c.h,ink(c.props.fill));
         });
         this.ink = ink;
@@ -111,11 +135,11 @@ class Scene {
         }
     }
     // Restore only changed areas. A speed or BC update never uploads the whole panel.
-    patch(id, rect, value, draw) {
+    patch(id, rect, value, draw, surface) {
         const { x,y,w,h } = rect;
         const old = this.cache[id] || (this.cache[id] = { bg: sub(this.art,x,y,w,h) });
         if (old.value === value) return;
-        const cv = sub(old.bg,0,0,w,h);
+        const cv = surface || sub(old.bg,0,0,w,h);
         draw(cv);
         put(this.art,cv,x,y);
         this.regions.push({ rect: { x,y,w,h }, bytes: Buffer.from(cv.d.buffer) });
@@ -151,7 +175,7 @@ class Scene {
     }
     send(visible, brightness, nativeBar) {
         const cr = this.cr, r = this.ref;
-        if (this.regions.length && !cr.pixels(this.asset,this.regions.map(x=>x.rect),Buffer.concat(this.regions.map(x=>x.bytes))))
+        if (this.regions.length && !cr.pixels(this.asset,this.regions.map(x=>x.rect),this.regions.length===1 ? this.regions[0].bytes : Buffer.concat(this.regions.map(x=>x.bytes))))
             throw Error('IDV7 frame rejected');
         const uniform = (k, v) => {
             if (this.sent[k] && v.every((x,i)=>this.sent[k][i]===x)) return;
