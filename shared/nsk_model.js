@@ -2632,7 +2632,7 @@ class NskModel {
         // M's own text layers (0.6.0): the gear and the speed as the shaders would show them (a dash / dashes without data), the temperatures
         const tk = this._textKey();               // the look whose places they have
         const gn = isNum(i.gear) && i.gear >= 1 && i.gear <= 9 ? String(i.gear) : '';
-        const dGear = tk === 'curve' || tk === 'pk' || tk === 'amber' ? (i.program === 'S' || i.program === 'M' ? i.program + gn : 'D') : tk === 'id8m' ? 'D' + gn : gn || 'D';     // ID8 SPORT: D6; CURVE: D, S6, M6
+        const dGear = tk === 'curve' || tk === 'pk' || tk === 'amber' ? (i.program === 'S' || i.program === 'M' ? i.program + gn : 'D') : tk === 'id8m' ? this._hzGear().join('') : gn || 'D';     // ID8 SPORT: D6, S6, M6; CURVE: D, S6, M6
         const g = V.gearOk ? (i.stage === 'D' ? dGear : i.stage === 'P' || i.stage === 'R' || i.stage === 'N' ? i.stage : '-') : '-';
         const pair = mScale && this._gearPair();                          // M: 6D, the number in bstV left of the letter
         const tA = tk === 'amber', fS = tA ? FSET[LN.fS] : fmt, fN = FSET[LN.fN];      // 0.12.1: AMBER's own set

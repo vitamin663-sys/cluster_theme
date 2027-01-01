@@ -163,7 +163,9 @@ mgu.run({
                         eng.owner === 'mtrack' ? 'M Track Custom' : eng.idv ? eng.idv.adapter.name : eng.model.mode) :
                     note || (eng.powerOn() ? 'Waiting for drive-ready' : ctx.settings.get('appOff') ?
                         'BMW original  /  Automatic display paused' : '');
-                gallery.draw(cv, setImage, status);
+                const readings = eng && eng.state === 'on' && eng.owner !== 'factory' ?
+                    Object.assign({}, eng.sig.read(), { iat: eng.intake.read() }) : null;
+                gallery.draw(cv, setImage, status, readings);
             } catch (e) {
                 if (!pickerFailed) { pickerFailed = true; ctx.log.warn('look picker failed: ' + (e && e.stack || e)); }
                 cv.clear('#05070b');

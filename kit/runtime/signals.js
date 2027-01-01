@@ -71,6 +71,7 @@ async function watch(iface, instance, handlers, log, opts) {
             try {
                 await nativeTick(() => p.subscribe({ name: f, onReceive: (v) => { try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); } } }));
             } catch (e) {
+                if (opts && opts.requireSubscription) throw e;
                 if (log) log.warn('subscribe ' + iface + '.' + f + ': ' + e);
             }
         }

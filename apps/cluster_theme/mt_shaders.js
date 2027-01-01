@@ -519,7 +519,7 @@ void main() {
     // the scale's coloured ends by their place: red reserve, or the oil dial's blue and red
     vec3 red = vec3(u_red.r * 0.95, u_red.g * 0.9, u_red.b * 1.6);
     float low = step(mix(${f(gc.ends.fuel.bottomX)}, ${f(gc.ends.oil.bottomX)}, oil), p.x) * step(${f(foot[1] - 11)} - max(p.x - ${f(foot[0])}, 0.0) * ${f(fall)}, p.y);
-    float high = oil * step(p.y, ${f(gc.ends.oil.topY)});
+    float high = oil * step(p.y, ${f(gc.ends.oil.topY)}) * step(p.x, 160.0);
     vec3 printCol = mix(u_num, mix(red, u_cold, oil), low);
     printCol = mix(printCol, red, high);
     // the symbol outside the scale: the pump amber in reserve, COLD only while the oil is cold
@@ -553,7 +553,7 @@ void main() {
         acc = over(acc, mix(fill, mix(u_num, fill, 0.2) * 0.92, rim), mix(sweep * ${f(0.65 / gc.body)}, sweep, rim) * lit);
         // the needle: its foot cut along the scale, the piece up to the fold brighter and more orange than the rest, which
         // fades out toward the tip; at the low end its underside shows, darker and gone sooner
-        float progress = clamp((along + u_span.x) / u_span.y, 0.0, 1.0);
+        float progress = clamp((along + u_span.x) / mix(u_span.y, 36.0, oil), 0.0, 1.0);
         float blade = clamp(side - upper + 0.5, 0.0, 1.0) * clamp(lower - side + 0.5, 0.0, 1.0) * clamp(dot(d, u_foot.xy) + u_foot.z + 0.5, 0.0, 1.0);
         float under = u_foot.w * clamp(1.15 - out_ / u_span.x, 0.0, 1.0);
         under = clamp(side - lower + under + 0.5, 0.0, 1.0) * step(0.05, under);

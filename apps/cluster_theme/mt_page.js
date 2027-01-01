@@ -58,7 +58,7 @@ const LOOK_KEYS = ['palette', 'blackLevel', 'revFill', 'frameRate', 'revFeel', '
 const RPM_KEYS = ['engineProfile', 'warnBand', 'coldLimit', 'coldWarmC'];
 const SHIFT_KEYS = ['gearFlash', 'shiftStyle', 'shiftLead'];
 const BC_KEYS = ['bcMode', 'bcPeekSec', 'leftBlock', 'leftTop', 'leftBottom', 'rightTop', 'rightBottom'];
-const MODE_KEYS = ['clusterFamily', 'modeEcoPro', 'modeComfort', 'modeComfortPlus', 'modeSport', 'modeSportInd', 'modeSportPlus', 'modeAdaptive', 'modeFallback'];
+const MODE_KEYS = ['clusterFamily', 'modeEcoPro', 'modeEcoInd', 'modeComfort', 'modeComfortPlus', 'modeSport', 'modeSportInd', 'modeSportPlus', 'modeAdaptive', 'modeFallback'];
 const SAFETY_KEYS = ['ccGuard', 'doorView', 'doorSec', 'coldSec', 'speedTimeout', 'watchdog', 'preload'];
 
 // the kit's own chrome (header tabs, the settings list) in the gallery colours

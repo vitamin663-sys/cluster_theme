@@ -265,7 +265,8 @@ function gaugeSheet(kind, opts) {
     // the figures, the symbol and its word
     Gc.numbers[kind].forEach((v, i) => {
         const p = gaugeLabelPos(i / 2, side);
-        figure(sh, v, p[0], p[1], Gc.labelCap);
+        if (kind === 'oil') sh.text(F.track, v, p[0], p[1] + Gc.oilLabelCap / 2, Gc.oilLabelCap, { align: 'center' });
+        else figure(sh, v, p[0], p[1], Gc.labelCap);
     });
     const S = Gc.symbol, word = kind === 'oil' ? 'COLD' : (opts && opts.word) || '', wp = at(S.word[kind]);
     if (word) sh.text(F.lbl, word, wp[0], wp[1], S.cap, { align: 'center', expand: 0.45 });
@@ -273,6 +274,9 @@ function gaugeSheet(kind, opts) {
         fuelIcon(sh, S.pump[0], S.pump[1]);
         sh.fill([[S.arrow[0], S.arrow[1] - 5.2], [S.arrow[0] + 8.6, S.arrow[1]], [S.arrow[0], S.arrow[1] + 5.2]]);
     } else {
+        const unit = at([119, 590]);
+        sh.ring(unit[0] - 10, unit[1] - 15, 3.5, 2);
+        sh.text(F.lbl, 'C', unit[0] + 3, unit[1], 18, { align: 'center' });
         const c = at(S.can);
         oilCan(sh, c[0] - 21, c[1] - 11, 1.05);
     }

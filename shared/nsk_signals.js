@@ -21,6 +21,7 @@
  * Plain Node 8: no optional chaining, no ??, no object spread.
  */
 
+const { TurnSignals } = require('./cluster_turns');
 const Fuel = require('./nsk_fuel');
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
@@ -31,6 +32,7 @@ const VEHICLE2 = 'de.bmw.infotainment.vehicle.Vehicle2';
 const CDS = 'de.bmw.infotainment.vehicle.CDS';
 // 0.22.0, the current consumption (the owner, Dec 28 2026: a widget for it in M): the car's counter of injected fuel (shared/nsk_fuel.js). Read
 // only, like everything here; not read on this car yet: its first raw value and a check against the trip computer are logged.
+const EFF = 'de.bmw.infotainment.drivingexcitement.Efficiencytainment';
 const CDS2 = 'de.bmw.infotainment.vehicle.CDS2';
 const FES = 'de.bmw.infotainment.drivingexcitement.FES';
 const VINFO = 'de.bmw.infrastructure.VehicleInformation';
@@ -51,6 +53,7 @@ const BDS = 'de.bmw.infrastructure.analytics.BasicDataSet';
 // G05 plug-in hybrid's own catalog (get + notify); other apps for this unit read its cruise members on an F98 X4 M and a G01, DisplayDataServer2
 // on cars that fill it (their notes, read for facts only). Its speed limit assist is in the catalog only. None of it has been read on this car:
 // the raw values are logged.
+const GAP = 'de.bmw.dass.GapVehicleAhead';
 const DDS = 'de.bmw.infotainment.displaydataserver.DisplayDataServer';
 const DDS2 = 'de.bmw.infotainment.displaydata.DisplayDataServer2';
 // 0.9.4, the BC button at the end of the left stalk (shared/nsk_bc.js): the stalk's switches, a bit field (64 while BC is held). Notify only
@@ -72,12 +75,14 @@ const CARPLAY = 'de.bmw.infotainment.a4a.carplay.CarPlayManager';
 
 /** The only fields this app reads. app.json "signals" must say the same (test/safety.test.js compares them). */
 const WHITELIST = {
+    [GAP]: { DataFrontVehicle: 's' },
     [CDS]: { statusEngineSpeed2: 'rs', statusEngineTemperature: 'rs' },
-    [CDS2]: { statusInjectionVolume: 'rs' },       // 0.22.0: the counter of injected fuel (the current consumption)
+    [EFF]: { backchannelDrivingmodeDxp: 's' },
+    [CDS2]: { statusPushButtonMSA2: 'rs', statusLateralAccelerationMassCenter: 's', statusLongitudinalAccelerationMassCenter: 's', statusIndicate: 's', statusInjectionVolume: 'rs' },       // 0.22.0: the counter of injected fuel (the current consumption)
     [VSM]: { StandStillFunction: 's' },
     [VEHICLE2]: { statusStandstillFunctions: 'rs', statusCarSpeed2: 'rs', statusDisplayedCCMessage: 'rs' },      // 0.24.0: the number of BMW's own message on the cluster now
     [VINFO]: { statusGearboxDrive: 's', DataPowerTrain2: 's' },
-    [FES]: { statusFESVehicleDynamicSwitchHMI: 'rs', statusSwitchDriveDynamicSport2: 'rs',     // 0.7.0: the sport display's boost (POKER's boost card; SPORT's right bar until Dec 7 2026, WHITE RING's boost dial until 0.19.3)
+    [FES]: { statusFESDriveStrategy: 'rs', statusFESVehicleDynamicSwitchHMI: 'rs', statusSwitchDriveDynamicSport2: 'rs',     // 0.7.0: the sport display's boost (POKER's boost card; SPORT's right bar until Dec 7 2026, WHITE RING's boost dial until 0.19.3)
         statusActualValueTorque2: 'rs' },                                                          // 0.8.0: the engine's torque (the turbo cool-down's load)
     [VEHICLE]: { statusDayNightChangeOver: 'rs', statusNewCurrentUnitsStatusExt: 'rs' },
     [VCOND]: { VehicleCondition: 's', vehicleConditionNoCrc: 's' },     // 0.18.1: the copy without a CRC (some cars send only it)
@@ -86,11 +91,11 @@ const WHITELIST = {
         statusMenuCCMessage: 'rs' },               // 0.23.1: the numbers of BMW's own messages listed (shared/nsk_messages.js)
     [KOMBI2]: { ccList: 'rs', newCCMessage: 'rs' },     // 0.24.0: their words and colours (drawn on the look; watched only while Neskuchno shows: LATE)
     [DOORS]: { CentralLockingSystemAndPanelStatus: 's', CentralLockingSystemAndPanelStatus2: 's' },     // 0.24.0: the switches of the doors, the tailgate, the bonnet
-    [MEDIA]: { playerMetadata: 'rs' },
+    [MEDIA]: { playerMetadata: 'rs', trackProgress: 'rs', coverArt: 'rs' },
     [BDS]: { basicDataSet: 's' },                  // 0.8.0: the gearbox oil temperature (warm-up)
     [DDS]: { functionalLibraryData: 'rs' },        // 0.9.0: the cruise control and the speed limit sign
     [DDS2]: { functionalLibraryData: 'rs' },
-    [LIGHT]: { IndicatorSteeringColumn: 's', IndicatorSteeringColumnComplete: 's' },     // 0.9.4: the BC button (its presses turn the widgets' pages)
+    [LIGHT]: { StatusFunctionsIndicators: 's', StatusFunctionsIndicators2: 's', Indicators: 's', IndicatorSteeringColumn: 's', IndicatorSteeringColumnComplete: 's' },     // 0.9.4: the BC button (its presses turn the widgets' pages)
     [GUIDANCE]: { guidanceState: 'rs', guidingProvider: 'rs' },     // 0.9.10: BMW's own navigation guides; 0.9.14: whose route it guides (CAR_PLAY ...)
     [CARPLAY]: { projectedGuidanceActive: 'rs' },    // 0.9.10: CarPlay guides
     [MDRIVE]: { dataDisplayGearbox: 's' },            // 0.10.1: the gearbox programme the cluster shows (S / M)
@@ -267,7 +272,7 @@ function laneOf(w, l, r) {
     const o = { wheel: w === 'grey' || w === 'green' ? w : null, left: line(l), right: line(r) };
     return o.wheel || o.left || o.right ? o : null;
 }
-const MEDIA_TYPES = { 1: 'ARTIST', 2: 'ALBUM', 3: 'TITLE' };
+
 /** A media string as the text layer gets it: control characters out, spaces collapsed, at most 64 characters. */
 const pos = (v) => (isNum(v) && v > 0 ? v : null);
 /** The cruise control as the model gets it: { state: 'on' | 'standby', speed (null: none), lim (the speed limiter) } while it is on or in standby,
@@ -313,26 +318,7 @@ function routeOf(carplay, bmw, provider, flagSeen) {
     if (flagSeen && provider === 'CAR_PLAY') return null;       // 0.19.1: the flag speaks for CarPlay alone
     return provider && provider !== 'NONE' && PROVIDERS.indexOf(provider) >= 0 ? 'provider ' + provider : null;
 }
-function cleanText(v) {
-    const t = String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\ufffd]/g, ' ').replace(/\s+/g, ' ').trim();
-    return Array.from(t).slice(0, 64).join('');
-}
-/** playerMetadata of the front screen -> { title, artist } (two lines tagged TITLE / ARTIST / ALBUM, else three rows), or null. */
-function mediaOf(v) {
-    if (!v || typeof v !== 'object') return null;
-    if (v.sink !== undefined && v.sink !== 0 && v.sink !== 'FRONT') return null;
-    const type = (t) => MEDIA_TYPES[t] || String(t || '').toUpperCase();
-    const lines = [[cleanText(v.firstLineText), type(v.firstLineType)], [cleanText(v.secondLineText), type(v.secondLineType)]];
-    let title = '', artist = '';
-    lines.forEach((l) => { if (!l[0]) return; if (l[1] === 'TITLE' && !title) title = l[0]; else if (l[1] === 'ARTIST' && !artist) artist = l[0]; });
-    if (!title) { const o = lines.filter((l) => l[0] && l[1] !== 'ARTIST' && l[0] !== artist)[0]; title = o ? o[0] : ''; }
-    if (!artist) { const o = lines.filter((l) => l[0] && l[0] !== title)[0]; artist = o ? o[0] : ''; }
-    if (!title && v.threeRowText) {
-        const rows = String(v.threeRowText).split(/[\r\n]+/).map(cleanText).filter(Boolean);
-        title = rows[0] || ''; artist = rows[1] || '';
-    }
-    return { title: title, artist: artist };
-}
+const { MediaFeed, mediaOf, cleanText } = require('./cluster_media');
 
 // Separate actual holding from the enabled/ready state. Vehicle2 is polled,
 // VSM is notification-only. Expired readings never substitute for factory lamps.
@@ -369,6 +355,11 @@ class Signals {
         this.arr = { rpm: { t: [], i: 0, n: 0 }, speed: { t: [], i: 0, n: 0 } };     // 0.16.2: the rpm's and the speed's arrival times (a ring)
         this.subs = {};               // iface -> watch result (res.available)
         this.lateN = this.lates = 0;  // 0.24.0: the watch of what is watched only while Neskuchno shows (LATE), how many so far
+        this.media = new MediaFeed(this.now);
+        this.turns = new TurnSignals(this.now);
+        this.msa = new (require('./cluster_msa').Msa)(this.now);
+        this.lead = new (require('./cluster_lead').Lead)(this.now);
+        this.gMeter = new (require('./cluster_gmeter').GMeter)(this.now);
         this.program = 'D';
         this.gbFirst = null;          // the gearbox oil temperature counts only once it has moved from the first value (some cars hold one number)
         this.gbMoved = false;
@@ -376,6 +367,7 @@ class Signals {
         this.away = {};               // 0.19.1: iface -> since when its provider is away (0: it is up)
         this.t0 = this.now();
         this.seenRaw = {};            // things logged once
+        this.driveTrip = new (require('./drive_trip'))();
         this.fuel = new Fuel.FuelCounter();      // 0.22.0: the counter of injected fuel
         this.cpFlagSeen = false;      // 0.9.14: CarPlay's guiding flag has said yes (then the provider alone no longer means a route)
         this.assistLog = { n: 0, last: {}, t: 0, keys: {} };     // 0.9.0: the assistants' raw values, logged as they change (a few dozen lines at most)
@@ -400,6 +392,11 @@ class Signals {
 
     /** 0.19.1: once a second: a provider back after more than GONE_MS away: its state-like values (no age limit) are none until sent again. */
     _watchProviders() {
+        if (!this._up(MEDIA)) {
+            this.media.reset();
+            delete this.store.title;
+            delete this.store.artist;
+        }
         const t = this.now();
         Object.keys(this.subs).forEach((iface) => {
             const res = this.subs[iface];
@@ -458,6 +455,8 @@ class Signals {
         if (this.started) return Promise.resolve();
         this.started = true;
         const handlers = {};
+        this.closeLead = require('./cluster_lead').listen(this.lead);
+        handlers[GAP] = { DataFrontVehicle: v => this.lead.direct(v) };
         handlers[CDS] = {
             statusEngineSpeed2: (v) => this._put('rpm', raw(v && v.actualValueRPMEngineCrankshaft, 0.25, 0, 65535)),
             statusEngineTemperature: (v) => {
@@ -470,9 +469,14 @@ class Signals {
         handlers[CDS2] = { statusInjectionVolume: (v) => {
             const c = v && typeof v === 'object' ? v.injectionVolumeFuelEngine : null, f = this.fuel.feed(c, this.now());
             this._once('fuel counter', 'fuel counter: raw ' + String(JSON.stringify(v)).slice(0, 160));
+            if (isNum(c) && c >= 0 && c < 65535) this.driveTrip.fuel(this.fuel.sum * Fuel.STEP_L, this.fuel.run);
             if (f !== null) this._put('flow', f);
         } };
-        handlers[VEHICLE2] = { statusCarSpeed2: (v) => this._put('speed', raw(v && v.speedVehicleCentreOfGravity, 0.015625, 0, 65535)) };
+        handlers[VEHICLE2] = { statusCarSpeed2: (v) => {
+            const speed = raw(v && v.speedVehicleCentreOfGravity, 0.015625, 0, 65535);
+            this._put('speed', speed);
+            this.driveTrip.speed(speed, this.now());
+        } };
         handlers[VINFO] = {
             statusGearboxDrive: (v) => {
                 const g = gearOf(v && v.statusActualGearDrive), s = STAGES[v && v.statusActualStageDrive];
@@ -496,7 +500,10 @@ class Signals {
             this._once('prog fields', 'gearbox display fields: ' + Object.keys(v || {}).join(','));
             this._put('program', p || '');        // unknown: '' (the gearbox status's own fields decide), never the last one
         } };
+        handlers[CDS2].statusPushButtonMSA2 = v => this.msa.feed('statusPushButtonMSA2', v);
+        handlers[EFF] = { backchannelDrivingmodeDxp: v => this.msa.feed('backchannelDrivingmodeDxp', v) };
         handlers[FES] = {
+            statusFESDriveStrategy: v => this.msa.feed('statusFESDriveStrategy', v),
             statusFESVehicleDynamicSwitchHMI: (v) => {
                 const m = v && v.actualValueModeDrivingExperience;
                 this._once('drive ' + m, 'drive mode value: ' + JSON.stringify(m));
@@ -592,6 +599,10 @@ class Signals {
         handlers[DDS] = { functionalLibraryData: (v) => {
             const sla = v && v.xSpeedLimitAssist, tja = v && v.trafficJamAssist;
             const tj = tja && typeof tja === 'object' ? tja : {};        // not in this message: nothing of it shows (never the last one)
+            const sym = v && v.ldmSym;
+            const bars = v && v.activeCruiseControl && v.activeCruiseControl.accBarsHUD;
+            this.gapBars = [1,2,3,4].includes(bars) ? bars : null;
+            this.accSymbol = [3,4,5].includes(sym) || (typeof sym==='string' && /(^|_)ACC(_|$)/i.test(sym));
             const d = { ccState: ldmStateOf(v && v.ldmSymColor) || 'none', ccKind: ldmKindOf(v && v.ldmSym) || 'none', ccSpeed: setSpeedOf(v && v.cruiseCtrlSpeedHUD),
                 limitSign: limitOf(sla && sla.vSLISpeedValue, sla && sla.vSLISymbol),
                 laneW: wheelOf(tj.steeringWheel, tj.staESA) || 'off', laneL: lineOf(tj.laneMarkingLeft), laneR: lineOf(tj.laneMarkingRight) };
@@ -614,7 +625,14 @@ class Signals {
             Object.keys(d).forEach((k) => this._put(k, d[k]));
         } };
         // the BC button (0.9.4): every value goes to the press counter (shared/nsk_bc.js), nothing of it is a reading
+        ['statusLateralAccelerationMassCenter','statusLongitudinalAccelerationMassCenter'].forEach(field => {
+            handlers[CDS2][field] = v => this.gMeter.feed(field,v);
+        });
+        handlers[CDS2].statusIndicate = v => this.turns.feed('statusIndicate', v);
         handlers[LIGHT] = {
+            StatusFunctionsIndicators: v => this.turns.feed('StatusFunctionsIndicators', v),
+            StatusFunctionsIndicators2: v => this.turns.feed('StatusFunctionsIndicators2', v),
+            Indicators: v => this.turns.feed('Indicators', v),
             IndicatorSteeringColumn: (v) => this.onStalk('IndicatorSteeringColumn', v),
             IndicatorSteeringColumnComplete: (v) => this.onStalk('IndicatorSteeringColumnComplete', v),
         };
@@ -630,11 +648,16 @@ class Signals {
             guidanceState: (v) => { const x = guidingOf(v); navLog('BMW guidance', v, x); this._put('navBmw', x || 'none'); },
             guidingProvider: (v) => { const x = providerOf(v); navLog('guiding provider', v, x); this._put('navProvider', x || 'none'); },     // 0.9.14
         };
-        handlers[MEDIA] = { playerMetadata: (v) => {
-            const md = mediaOf(v);
-            this._once('media', 'now playing (first value): ' + String(JSON.stringify(v)).slice(0, 240));
-            if (md) { this._put('title', md.title); this._put('artist', md.artist); }
-        } };
+        handlers[MEDIA] = {};
+        Object.keys(WHITELIST[MEDIA]).forEach(field => {
+            handlers[MEDIA][field] = v => {
+                if (!this.media.feed(field, v)) return;
+                if (field === 'playerMetadata') {
+                    this._put('title', this.media.title);
+                    this._put('artist', this.media.artist);
+                }
+            };
+        });
 
         const watch = (iface, n) => {
             // the whitelist is the gate: a field that is not in it is never subscribed
@@ -667,7 +690,7 @@ class Signals {
         Object.keys(LATE).forEach((iface) => { const s = this.subs[iface]; delete this.subs[iface]; try { if (s && s.shutdown) s.shutdown(); } catch (e) { /* gone */ } });
     }
 
-    stop() { this.timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); this.timers = []; }
+    stop() { if(this.closeLead)this.closeLead(); this.lead.inputs={}; this.msa.reset(); this.turns.reset(); this.timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); this.timers = []; }
 
     /** Per-signal cycle times seen so far (the logger's source). */
     cycles() {
@@ -719,8 +742,10 @@ class Signals {
 
     /** What the model gets: null for everything that is not valid. */
     read() {
+        if (!this._up(LIGHT)) this.turns.reset();
         const g = (k) => { const r = this.sig(k); return r.valid ? r.value : null; };
         const n = (k) => { const x = g(k); return isNum(x) ? x : null; };       // 'none' (the car said so) is null
+        if (!this._up(GAP)) delete this.lead.inputs.Radar;
         const stage = g('stage');
         const gear = g('gear');
         // the assistants: while the car warns (a critical cruise control, a yellow or red steering wheel, the evasive steering warning) BMW's own
@@ -728,6 +753,14 @@ class Signals {
         const warn = g('ccState') === 'warn' || g('laneW') === 'warn';
         return {
             brakes: this.brakeIndicators(),
+            msa: this.msa.read({state:this.msaState, connected:this._up(CDS2), stage,
+                rpm:this.sig('rpm').age <= 2000 ? n('rpm') : null,
+                speed:this.sig('speed').age <= 2000 ? n('speed') : null}),
+            gMeter: this.gMeter.read(),
+            lead: warn ? null : this.lead.read(n('speed'),stage),
+            gapBars: !warn && this._up(DDS) ? this.gapBars : null,
+            accSymbol: !warn && !!this.accSymbol && g('ccKind')==='cc' && ['on','standby'].includes(g('ccState')),
+            turnSignals: this.turns.read(this._up(CDS2)),
             rpm: g('rpm'), speed: g('speed'), coolant: g('coolant'), oil: g('oil'),
             stage: stage, gear: gear, program: g('program') || this.program, driveMode: g('driveMode'), dayNight: g('dayNight'), boost: g('boost'),
             torque: g('torque'), gearbox: g('gearbox'),       // 0.8.0: the warm-up line
@@ -736,6 +769,7 @@ class Signals {
             tyreTemps: { FL: n('tyreTFL'), FR: n('tyreTFR'), RL: n('tyreTRL'), RR: n('tyreTRR') }, tUnit: g('tUnit'),      // in degC; shown in tUnit
             range: g('range'), fuel: g('fuel'), cons: g('cons'), consUnit: g('consUnit'), consGal: g('consGal'), flow: g('flow'), avgSpeed: g('avgSpeed'), speedUnit: g('speedUnit'),
             tripKm: g('tripKm'), tripMin: g('tripMin'), title: g('title'), artist: g('artist'),
+            media: this._up(MEDIA) ? this.media.snapshot() : null,
             // the assistants (0.9.0): DisplayDataServer2 where the car fills it, the older display data otherwise
             cruise: warn ? null : cruiseOf(g('ccState'), g('ccSpeed'), g('ccKind'), g('cc2State'), g('cc2Speed')),
             limitSign: warn ? null : pos(g('limitSign')), lane: warn ? null : laneOf(g('laneW'), g('laneL'), g('laneR')),

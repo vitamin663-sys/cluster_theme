@@ -1,8 +1,8 @@
 {
   "id": "cluster_theme",
   "title": "Cluster Theme",
-  "description": "Cluster Theme for iDrive 7. Neskuchno offers M, ID8 Sport and five more by hand (ID8, Curve, Amber, HORIZON, POKER). Includes Chicane by Raslin777. Assign a look to each driving mode or select M Track Custom directly. Bench preview only. Do not run other cluster apps at the same time.",
-  "version": "0.28.0",
+  "description": "Cluster Theme for iDrive 7. Neskuchno offers M, ID8 Sport and five more by hand (ID8, Curve, Amber, HORIZON, POKER). Includes ID8 M, plus Chicane by Raslin777. Assign a look to each driving mode or select M Track Custom directly. Bench preview only. Do not run other cluster apps at the same time.",
+  "version": "0.29.0",
   "vendor": "vitamin663-sys",
   "loggingId": "CTHM",
   "autostart": true,
@@ -10,10 +10,17 @@
   "shared": [
     "nsk_engine.js",
     "cluster_units.js",
+    "drive_trip.js",
     "nsk_model.js",
     "nsk_warmup.js",
     "nsk_fit.js",
     "nsk_signals.js",
+    "cluster_media.js",
+    "jpeg_decoder.js",
+    "cluster_turns.js",
+    "cluster_gmeter.js",
+    "cluster_msa.js",
+    "cluster_lead.js",
     "nsk_fuel.js",
     "nsk_shaders.js",
     "nsk_atlas.js",
@@ -35,12 +42,22 @@
     "target": "panel"
   },
   "signals": {
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": ["sendTasuRequest"],
+      "_broadcasts": ["sendTasuResponse"],
+      "_optional": "intake air temperature only"
+    },
     "de.bmw.infotainment.vehicle.CDS": {
       "statusEngineSpeed2": "rs",
       "statusEngineTemperature": "rs"
     },
     "de.bmw.infotainment.vehicle.CDS2": {
       "statusInjectionVolume": "rs",
+      "statusPushButtonMSA2": "rs",
+      "statusIndicate": "s",
+      "statusLateralAccelerationMassCenter": "s",
+      "statusLongitudinalAccelerationMassCenter": "s",
       "_optional": "the counter of injected fuel: M's page of the current consumption then shows the average only"
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
@@ -57,7 +74,12 @@
       "statusGearboxDrive": "s",
       "DataPowerTrain2": "s"
     },
+    "de.bmw.infotainment.drivingexcitement.Efficiencytainment": {
+      "backchannelDrivingmodeDxp": "s",
+      "_optional": "MSA availability and settings"
+    },
     "de.bmw.infotainment.drivingexcitement.FES": {
+      "statusFESDriveStrategy": "rs",
       "statusFESVehicleDynamicSwitchHMI": "rs",
       "statusSwitchDriveDynamicSport2": "rs",
       "statusActualValueTorque2": "rs",
@@ -101,12 +123,15 @@
     "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
       "_instances": "HMI_CID",
       "playerMetadata": "rs",
+      "trackProgress": "rs",
+      "coverArt": "rs",
       "_optional": "now playing in the info block (the trip shows instead)"
     },
     "de.bmw.infrastructure.analytics.BasicDataSet": {
       "basicDataSet": "s",
       "_optional": "the gearbox oil temperature for the warm-up line (it then goes by the engine oil only)"
     },
+    "de.bmw.dass.GapVehicleAhead": {"DataFrontVehicle":"s","_optional":"Front radar distance for Assisted View"},
     "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
       "functionalLibraryData": "rs",
       "_optional": "the cruise control's set speed and state, the speed limit sign and the lane keeping (none shown without it)"
@@ -116,6 +141,9 @@
       "_optional": "the cruise control's set speed on cars that fill it (the older display data instead)"
     },
     "de.bmw.body.Light": {
+      "StatusFunctionsIndicators": "s",
+      "StatusFunctionsIndicators2": "s",
+      "Indicators": "s",
       "IndicatorSteeringColumn": "s",
       "IndicatorSteeringColumnComplete": "s",
       "_optional": "the BC button on the left stalk: without it the widgets stay on their first page"
@@ -256,6 +284,62 @@
           "Chicane"
         ],
         [
+          "id8-m",
+          "ID8 M"
+        ],
+        [
+          "factory",
+          "BMW original"
+        ]
+      ]
+    },
+    {
+      "key": "modeEcoInd",
+      "label": "Look / ECO INDIVIDUAL",
+      "type": "choice",
+      "default": "factory",
+      "options": [
+        [
+          "M",
+          "M"
+        ],
+        [
+          "ID8",
+          "ID8 (curved display)"
+        ],
+        [
+          "ID8M",
+          "ID8 Sport"
+        ],
+        [
+          "CURVE",
+          "Curve"
+        ],
+        [
+          "AMBER",
+          "Amber"
+        ],
+        [
+          "HORIZON",
+          "HORIZON"
+        ],
+        [
+          "POKER",
+          "POKER"
+        ],
+        [
+          "mtrack",
+          "M Track Custom"
+        ],
+        [
+          "g12-chicane",
+          "Chicane"
+        ],
+        [
+          "id8-m",
+          "ID8 M"
+        ],
+        [
           "factory",
           "BMW original"
         ]
@@ -302,6 +386,10 @@
         [
           "g12-chicane",
           "Chicane"
+        ],
+        [
+          "id8-m",
+          "ID8 M"
         ],
         [
           "factory",
@@ -356,6 +444,10 @@
           "Chicane"
         ],
         [
+          "id8-m",
+          "ID8 M"
+        ],
+        [
           "factory",
           "BMW original"
         ]
@@ -402,6 +494,10 @@
         [
           "g12-chicane",
           "Chicane"
+        ],
+        [
+          "id8-m",
+          "ID8 M"
         ],
         [
           "factory",
@@ -452,6 +548,10 @@
           "Chicane"
         ],
         [
+          "id8-m",
+          "ID8 M"
+        ],
+        [
           "factory",
           "BMW original"
         ]
@@ -498,6 +598,10 @@
         [
           "g12-chicane",
           "Chicane"
+        ],
+        [
+          "id8-m",
+          "ID8 M"
         ],
         [
           "factory",
@@ -548,6 +652,10 @@
           "Chicane"
         ],
         [
+          "id8-m",
+          "ID8 M"
+        ],
+        [
           "factory",
           "BMW original"
         ]
@@ -594,6 +702,10 @@
         [
           "g12-chicane",
           "Chicane"
+        ],
+        [
+          "id8-m",
+          "ID8 M"
         ],
         [
           "factory",

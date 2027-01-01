@@ -383,6 +383,8 @@ class Engine extends EventEmitter {
                 const raw = D.driveModeRaw(v);
                 t.set('mode', D.driveMode(v));
                 const chassis = D.chassisModes(v, Targets.fes);
+                t.set('engineSetting', chassis.engineSetting);
+                t.set('transmission', chassis.transmission);
                 t.set('steering', chassis.steering);
                 t.set('suspension', chassis.suspension);
                 if (raw !== this.modeRaw) { this.modeRaw = raw; this.log.info('drive mode: ' + raw + ' -> ' + D.driveMode(v)); }

@@ -15,6 +15,9 @@ class Cluster extends NskEngine {
         this.owner = null;
         this.track = new Engine({ log: ctx.log, signals: ctx.signals, settings: ctx.settings,
             dataDir: ctx.dataDir, socket: process.env.NSK_BENCH === '1' ? process.env.NSK_BENCH_SOCKET : null });
+        this.intake = new (require('./kit/intake').Intake)(ctx.signals, ctx.log, this.now, () =>
+            this.state === 'on' && !!this.owner && this.owner !== 'factory' &&
+            this.vs.known && this.vs.state === 10 && !this.vs.drop() && this.powerOn());
         this.track.panelActive = false;
         this.track.nativeNotice = () => this._nativeNotice();
         this.track.readBrakes = () => this.sig.brakeIndicators();
@@ -33,10 +36,13 @@ class Cluster extends NskEngine {
     start() {
         const pending = super.start();
         this.track.start();
+        this.intakeTimer = this._every(() => this.intake.tick(), 500);
         return pending;
     }
 
     stop(orderly) {
+        clearInterval(this.intakeTimer);
+        this.intake.stop();
         super.stop(orderly);
         this.track.stop(!orderly);
     }
@@ -245,6 +251,14 @@ class Cluster extends NskEngine {
             (local.route === undefined ? this.settings.get('route') !== false : local.route);
     }
 
+    _input() {
+        const input = super._input();
+        input.iat = this.intake ? this.intake.read() : null;
+        if (this.track) this.sig.driveTrip.totalReading(this.track.tele.get('odoKm'));
+        input.driveTrip = this.sig.driveTrip.read(this.settings.get('consumptionUnit'));
+        return input;
+    }
+
     _idvInput() {
         const i = this._input();
         const rect = this.idv.adapter.mapRect;
@@ -258,6 +272,21 @@ class Cluster extends NskEngine {
         i.modeName = LABEL[this.slot] || null;
         i.odoKm = this.track.tele.get('odoKm');
         i.outside = this.track.tele.get('outside');
+        if (this.owner === 'id8-m') {
+            i.trackData = this.track._snap(this.now());
+            const scale = this.track._scale();
+            i.rpmMax = scale.max;
+            const R = require('./mt_rpm');
+            const cold = R.coldLimit(i.oil, scale, this.track._coldOpts());
+            i.shiftPoint = R.effectiveShiftPoint(scale, cold);
+            i.shiftStart = scale.shiftStart;
+            if (Number.isFinite(i.trackData.gear) && i.trackData.gear > 0 && i.stage === 'D') {
+                i.gear = i.trackData.gear;
+            }
+            i.program = i.trackData.program || i.program;
+            i.modeKey = this.slot || i.trackData.mode;
+            i.setupValues = require('./mt_setup').id8Setup({ mode:i.modeKey, t:i.trackData });
+        }
         return i;
     }
 

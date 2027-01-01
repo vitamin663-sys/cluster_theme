@@ -1,3 +1,7 @@
+Jan 1 2027 (0.29.0, ID8 M, bench only)
+
+Driving-mode routing and ten configurable BC pages. New native scene with local art and shared signals. Factory remains the default. See README.md for vehicle checks.
+
 Dec 31 2026 (0.28.0, shared display settings and theme switching, bench only)
 
 Added BMW notification and assisted driving display choices, Back and Home navigation, and brake indicator signal handling. M Track Custom reuses the active renderer connection in both directions with Neskuchno and Chicane. On-car verification is pending.

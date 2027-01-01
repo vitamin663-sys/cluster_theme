@@ -18,6 +18,7 @@ const extras = {
         ['trip','Left trip card','Show trip information when no map or route is active.']],
     POKER: [['page:gauges','Three gauges','Include oil temperature, boost and coolant on one BC page.'],
         ['pressure','Tyre pressure row','Show the four fixed tyre pressure readings.']],
+    'id8-m': [['page:map','Navigation map','Display the shared navigation map as a BC page.']],
     'g12-chicane': [['page:map','Navigation map','Add Map to the BC rotation and display it in the centre.']]
 };
 const themes = tiles.LOOKS.filter(t => t.id !== 'AUTO').map(t => ({
@@ -51,7 +52,8 @@ class Gallery {
         this.selected = null;
     }
     back() {
-        if (this.more) this.more = false;
+        if (this.temperatures) this.temperatures = false;
+        else if (this.more) this.more = false;
         else if (this.editing) this.editing = false;
         else if (this.overview) this.overview = false;
         else if (this.selected) this.selected = null;
@@ -59,7 +61,7 @@ class Gallery {
         this.kick();
     }
     home() {
-        this.more = this.editing = this.overview = false;
+        this.temperatures = this.more = this.editing = this.overview = false;
         this.selected = null;
         this.page = 0;
         this.kick();
@@ -78,7 +80,7 @@ class Gallery {
         const options = this.settings.get('themeOptions') || {};
         const values = options[t.id] || {};
         const choices = [
-            ['route','Route guidance',t.id === 'g12-chicane' ? 'Show the next turn and distance above the BC pages.' :
+            ['route','Route guidance',(t.id === 'g12-chicane'||t.id === 'id8-m') ? 'Show the next turn and distance above the BC pages.' :
                 'Show the next turn from CarPlay or BMW navigation.']
         ].concat(extras[t.id] || []);
         button(cv, 32, 46, 178, 51, '<  BC widgets', 'moreBack', () => { this.more = false; this.kick(); });
@@ -110,7 +112,7 @@ class Gallery {
                 this.kick();
             },on);
         });
-        if (t.id === 'HORIZON' || t.id === 'g12-chicane') {
+        if (t.id === 'HORIZON' || t.id === 'g12-chicane' || t.id === 'id8-m') {
             label(cv,'Map source required: Maps on cluster or CarPlay Map Mirror.',585,463,19,blue);
             label(cv,'Experimental. Test while parked.',585,491,17,muted);
         }
@@ -144,7 +146,7 @@ class Gallery {
         label(cv, 'BC WIDGETS', 585, 81, 19, blue);
         label(cv, 'ORDER', 1038, 81, 17, muted, 'center');
         label(cv, 'DISPLAY', 1237, 81, 17, muted, 'center');
-        label(cv, 'DEFAULT PAGE', 1451, 81, 17, muted, 'center');
+        if (p.order.length <= 6) label(cv, 'DEFAULT PAGE', 1451, 81, 17, muted, 'center');
         cv.roundRect(32, 112, 502, 390, 14, '#141f30');
         image(t, 43, 125, 480);
         label(cv, 'Default page', 54, 349, 20, muted);
@@ -154,8 +156,18 @@ class Gallery {
             () => save({ remember: !p.remember }), p.remember);
         if (mt && this.openTrack) button(cv, 54, 438, 458, 48, 'More settings', 'more', () => this.openTrack('preview'));
         else button(cv, 54, 438, 458, 48, 'More settings', 'more', () => { this.more = true; this.kick(); });
+        const size = 6;
+        if (this.widgetTheme !== t.id) { this.widgetTheme = t.id; this.widgetOffset = 0; }
+        if (p.order.length > size) {
+            const page = Math.floor(this.widgetOffset / size);
+            button(cv, 1260, 47, 306, 50, 'Widgets ' + (page + 1) + ' / ' + Math.ceil(p.order.length / size) + '   >', 'widgetNext', () => {
+                this.widgetOffset = this.widgetOffset + size < p.order.length ? this.widgetOffset + size : 0;
+                this.kick();
+            });
+        }
         p.order.forEach((id, i) => {
-            const y = 112 + i * (p.order.length > 5 ? 56 : 66), on = p.enabled.includes(id), start = p.start === id;
+            if (i < this.widgetOffset || i >= this.widgetOffset + size) return;
+            const y = 112 + (i - this.widgetOffset) * (p.order.length > 5 ? 56 : 66), on = p.enabled.includes(id), start = p.start === id;
             cv.roundRect(560, y, 1008, p.order.length > 5 ? 53 : 60, 10, start ? '#113351' : '#141f30');
             label(cv, String(i + 1), 585, y + 38, 20, muted);
             label(cv, names[id], 630, y + 38, 23, on ? white : muted);
@@ -163,6 +175,7 @@ class Gallery {
                 const order = p.order.slice();
                 order.splice(i, 1);
                 order.splice(i + delta, 0, id);
+                this.widgetOffset = Math.floor((i + delta) / size) * size;
                 save({ order });
             };
             if (i > 0) button(cv, 943, y + 7, 90, 46, 'Up', 'up:' + id, () => move(-1));
@@ -187,22 +200,22 @@ class Gallery {
         label(cv, auto ? 'Disable restores the BMW cluster for that mode.' :
             'Fixed selection active. Disable switches to driving mode assignments.', 1566, 79, 19, muted, 'right');
         rows.forEach(([key, title], i) => {
-            const x = 32 + Math.floor(i / 4) * 776, y = 108 + i % 4 * 102;
+            const x = 32 + Math.floor(i / 5) * 776, y = 108 + i % 5 * 82;
             const id = this.read(key), theme = themes.find(item => item.id === id);
-            cv.roundRect(x, y, 760, 92, 13, '#141f30');
-            if (theme) image(theme, x + 12, y + 10, 192);
+            cv.roundRect(x, y, 760, 76, 13, '#141f30');
+            if (theme) image(theme, x + 12, y + 5, 176);
             else {
-                cv.roundRect(x + 12, y + 10, 192, 72, 8, '#0b1420');
-                label(cv, 'BMW', x + 108, y + 55, 25, muted, 'center');
+                cv.roundRect(x + 12, y + 5, 176, 66, 8, '#0b1420');
+                label(cv, 'BMW', x + 100, y + 47, 25, muted, 'center');
             }
-            label(cv, title, x + 228, y + 33, 18, muted);
-            label(cv, name(id), x + 228, y + 69, 24, theme ? blue : white);
-            if (theme) button(cv, x + 580, y + 20, 162, 52, 'Disable', 'disable:' + key,
+            label(cv, title, x + 210, y + 27, 18, muted);
+            label(cv, name(id), x + 210, y + 59, 24, theme ? blue : white);
+            if (theme) button(cv, x + 580, y + 12, 162, 52, 'Disable', 'disable:' + key,
                 () => this.assign(key, 'factory'));
-            else label(cv, 'Disabled', x + 661, y + 53, 19, muted, 'center');
+            else label(cv, 'Disabled', x + 661, y + 45, 19, muted, 'center');
         });
     }
-    draw(cv, setImage, status) {
+    draw(cv, setImage, status, readings) {
         if (this.registered !== setImage) {
             themes.forEach((t, i) => setImage(tiles.IMG0 + i + 100, 296, 111, t.pixels()));
             this.registered = setImage;
@@ -210,12 +223,36 @@ class Gallery {
         cv.clear(dark);
         const image = (t, x, y, w) => cv.image(tiles.IMG0 + themes.indexOf(t) + 100, x, y, w, Math.round(w * 3 / 8));
         const count = t => rows.filter(r => this.read(r[0]) === t.id).length;
+        if (this.temperatures) {
+            label(cv, 'Live temperatures', 80, 82, 34, white);
+            button(cv, 1340, 42, 180, 56, 'Back', 'closeTemps', () => this.back());
+            const names = ['Engine oil', 'Coolant', 'Transmission oil', 'Intake air (IAT)'];
+            require('./temperatures').temperatureRows(readings).forEach((row, i) => {
+                const y = 166 + i * 106;
+                label(cv, names[i], 80, y, 29, white);
+                [0, row.max / 2, row.max].forEach((n,j) => label(cv, String(n), 484 + j*360, y-8, 22, muted, 'center'));
+                cv.fillRect(484, y+6, 720, 10, '#304563');
+                if (row.fraction) cv.fillRect(484, y+6, Math.round(720*row.fraction), 10, white);
+                for (let k=1;k<4;k++) cv.fillRect(484+k*180, y+6, 4, 10, dark);
+                label(cv, (row.value === null ? '—' : row.value) + ' °C', 1480, y, 32, white, 'right');
+            });
+            return;
+        }
         if (this.overview) return this.modeOverview(cv, image);
         const t = this.selected;
         if (t && this.editing) return this.widgetSettings(cv, t, image);
         if (!t) {
             cv.fillRect(32, 57, 5, 29, blue);
-            label(cv, 'Cluster themes', 52, 83, 32, white);
+            const lamps = readings && readings.turnSignals;
+            if (lamps) {
+                label(cv, 'Themes', 102, 82, 29, white);
+                const arrow = (x, dir) => {
+                    cv.fillRect(x - 10, 65, 20, 12, '#efffb6');
+                    cv.quad([[x, 56], [x + dir*18, 71], [x, 86], [x - dir, 71]], '#efffb6');
+                };
+                if (lamps.left) arrow(73, -1);
+                if (lamps.right) arrow(248, 1);
+            } else label(cv, 'Cluster themes', 52, 83, 32, white);
             if (this.power) {
                 const on = this.power.on();
                 cv.roundRect(1366, 46, 202, 51, 13, on ? '#103c55' : '#223248');
@@ -236,7 +273,11 @@ class Gallery {
                 label(cv, (this.page + 1) + ' / ' + pages, 688, 78, 20, white, 'center');
                 button(cv, 745, 49, 100, 44, 'Next', 'next', () => move(1));
             }
-            label(cv, tiles.fit(cv, status || (pages > 1 ? 'Select a theme' : 'Select a theme to assign driving modes'), 19, pages > 1 ? 181 : 524, 'bold'), 315, 79, 19, muted);
+            if (readings) button(cv, 310, 49, 190, 44, Number.isFinite(readings.iat) ? 'Temps  ' + readings.iat + ' °C' : 'Temperatures', 'tempsLive', () => {
+                this.temperatures = true;
+                this.kick();
+            });
+            else label(cv, tiles.fit(cv, status || (pages > 1 ? 'Select a theme' : 'Select a theme to assign driving modes'), 19, pages > 1 ? 181 : 524, 'bold'), 315, 79, 19, muted);
             themes.slice(this.page * 8, this.page * 8 + 8).forEach((item, i) => {
                 const c = cell(i), n = count(item);
                 cv.roundRect(c.x, c.y, c.w, c.h, 14, '#141f30');
@@ -259,12 +300,12 @@ class Gallery {
         label(cv, 'DRIVING MODE', 582, 82, 18, muted);
         label(cv, 'CURRENT THEME', 888, 82, 18, muted);
         rows.forEach(([key, title], i) => {
-            const id = this.read(key), y = 108 + i * 50, same = id === t.id;
-            cv.roundRect(560, y, 1008, 46, 8, same ? '#113351' : '#131e2d');
-            label(cv, title, 582, y + 31, 20, white);
-            label(cv, name(id), 888, y + 31, 20, same ? blue : id === 'factory' ? muted : white);
-            button(cv, 1212, y + 2, 163, 42, same ? 'Applied' : 'Apply', 'apply:' + key, () => this.assign(key, t.id), !same);
-            button(cv, 1386, y + 2, 172, 42, 'Disable', 'off:' + key, () => this.assign(key, 'factory'));
+            const id = this.read(key), y = 108 + i * 45, same = id === t.id;
+            cv.roundRect(560, y, 1008, 42, 8, same ? '#113351' : '#131e2d');
+            label(cv, title, 582, y + 28, 20, white);
+            label(cv, name(id), 888, y + 28, 20, same ? blue : id === 'factory' ? muted : white);
+            button(cv, 1212, y + 2, 163, 38, same ? 'Applied' : 'Apply', 'apply:' + key, () => this.assign(key, t.id), !same);
+            button(cv, 1386, y + 2, 172, 38, 'Disable', 'off:' + key, () => this.assign(key, 'factory'));
         });
     }
 }

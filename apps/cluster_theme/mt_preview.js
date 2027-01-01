@@ -200,9 +200,14 @@ function draw(cv, x0, y0, k, m) {
         stroke([first, mid(first, gauge.returns.top)], gauge.returns.w[0], side > 0 ? pal.red : pal.value, 0.6);
         stroke([last, mid(last, gauge.returns.bottom)], gauge.returns.w[0], low, 0.6);
         gauge.numbers[kind].forEach((label, i) => {
-            const pos = S.gaugeLabelPos(i / 2, side), at_ = P(pos[0], pos[1] + gauge.labelCap / 2);
-            cv.text(label, at_[0], at_[1], gauge.labelCap * k * 1.42, hex(pal.value), { align: 'center', font: 'num', literal: true });
+            const cap = side > 0 ? gauge.oilLabelCap : gauge.labelCap;
+            const pos = S.gaugeLabelPos(i / 2, side), at_ = P(pos[0], pos[1] + cap / 2);
+            cv.text(label, at_[0], at_[1], cap * k * 1.42, hex(pal.value), { align: 'center', font: 'num', literal: true });
         });
+        if (side > 0) {
+            const unit = at([119, 590]);
+            cv.text('\u00b0C', unit[0], unit[1], 25 * k, hex(pal.value), { align: 'center', literal: true });
+        }
         const word = side > 0 ? (v >= 0 && v < zone[0] ? 'COLD' : '') : m.sc.profile === 'diesel' ? 'DIESEL' : '', w = at(gauge.symbol.word[kind]);
         if (word) cv.text(word, w[0], w[1], gauge.symbol.cap * k * 1.42, hex(zone[3] ? pal.warn : pal.label), { align: 'center', font: 'lbl', literal: true });
     };

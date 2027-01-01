@@ -168,15 +168,15 @@ const GAUGE = {
     fill: 78, rim: 3.7, body: 0.5, edge: [[258.2, 632.6], [305.5, 614.2]], sep: { fuel: [0.125, 0.25], oil: [0.125] },
     // the soft light inside the line between its coloured ends
     glow: { level: 0.38, deep: 44, from: 0.15, to: 0.78 },
-    // the printed figures (centre x, y, half-width): the fuel dial's only, as BMW's temperature dial has none
-    labels: { fuel: [[276.8, 606.1, 10], [186.5, 559.1, 18], [171.4, 454.1, 7]], oil: [] },
-    numbers: { fuel: ['0', '1/2', '1'], oil: [] },
-    labelCap: 21,
+    // the printed figures (centre x, y, half-width): both dials in left-hand coordinates
+    labels: { fuel: [[276.8, 606.1, 10], [186.5, 559.1, 18], [171.4, 454.1, 7]], oil: [[266, 601, 23], [225, 546, 34], [202, 477, 34]] },
+    numbers: { fuel: ['0', '1/2', '1'], oil: ['50', '100', '150'] },
+    labelCap: 21, oilLabelCap: 18,
     // outside the line's lower part: a symbol with a word under it (DIESEL; COLD while the oil is cold)
     symbol: { pump: [121.0, 597.5], arrow: [150.0, 616.0], can: [146.0, 612.5], word: { fuel: [150.5, 649.0], oil: [146.0, 649.0] }, cap: 18 },
     rect: { x: 80, y: 430, w: 240, h: 232 },
-    // the range puts 70 degC at the end of the blue piece and 130 at the start of the red one
-    oil: { min: 53, max: 152, cold: 70, hot: 130, crit: 140 },
+    // linear 50 / 100 / 150 degC scale; warning thresholds remain independent
+    oil: { min: 50, max: 150, cold: 70, hot: 130, crit: 140 },
     fuel: { low: 0.15, reserveKm: 50 },
 };
 

@@ -279,27 +279,101 @@ test('cluster-render\'s quarantine (0.17.1): it stays off with the reason, and t
     await f.done();
 });
 
+test('MSA hides off, moving, stale, restart and invalid data, distinguishes stop from inferred idle', () => {
+    let t=0;
+    const m=new (require('../shared/cluster_msa').Msa)(()=>t);
+    const tick=(speed,rpm,flag=1)=>{
+        t+=500;
+        if(flag!==null)m.feed('statusPushButtonMSA2',{statusFunctionMSA:flag});
+        return m.read({state:10,stage:'D',speed,rpm}).icon;
+    };
+    assert.strictEqual(tick(25,1200),null);
+    for(let i=0;i<8;i++)assert.strictEqual(tick(0,750,0),null);
+    assert.strictEqual(tick(12,950),null);
+    for(let i=0;i<6;i++)assert.strictEqual(tick(0,750),null);
+    assert.strictEqual(tick(0,750),'inferred');
+    assert.strictEqual(tick(0,0),null);
+    assert.strictEqual(tick(0,0),'active');
+    for(let i=0;i<8;i++)assert.strictEqual(tick(0,750),null);
+    tick(8,900);tick(0,0);
+    assert.strictEqual(tick(0,0,'MSA_AKTIVIERT'),'active');
+    for(let i=0;i<7;i++)tick(0,0,null);
+    assert.strictEqual(tick(0,0,null),null);
+    assert.strictEqual(tick(0,0,3),null);
+    assert.strictEqual(tick(0,null),null);
+});
+
+test('G-meter keeps four maxima and absolute radii across scale changes until the next start', () => {
+    let t=0;
+    const m=new (require('../shared/cluster_gmeter').GMeter)(()=>t);
+    m.sample(0.8,0);
+    assert.strictEqual(m.read().scale,1);
+    m.sample(-0.81,0);
+    assert.strictEqual(m.read().scale,1.5);
+    m.sample(0,1.3);
+    assert.strictEqual(m.read().scale,1.5);
+    m.sample(0,-1.31);
+    assert.strictEqual(m.read().scale,2);
+    assert.deepStrictEqual(m.read().peaks,[1.3,0.81,1.31,0.8]);
+    assert.strictEqual(m.read().radii[16],0.8);
+    t+=600;
+    assert.strictEqual(m.read().x,null);
+    m.condition(12); m.condition(8);
+    assert.strictEqual(m.read().scale,1);
+    assert.ok(m.read().radii.every(v=>v===0));
+    assert.strictEqual(m.feed('statusLateralAccelerationMassCenter',65535),false);
+});
+
+test('turn lamps use the car phase, ignore locking and stop after lost edges', () => {
+    let t = 0;
+    const lamps = new (require('../shared/cluster_turns').TurnSignals)(() => t);
+    const select = code => lamps.feed('StatusFunctionsIndicators2', {activeFunctionIndicateDirection:code});
+    const pulse = n => lamps.feed('Indicators', {statusIndicateDirection:n});
+    select('QUITTIERBLINKEN');
+    pulse(3);
+    assert.ok(!lamps.read().left && !lamps.read().right);
+    select('WARNBLINKEN_MANUELL');
+    pulse(3);
+    assert.ok(lamps.read().left && lamps.read().right);
+    pulse(0);
+    assert.ok(!lamps.read().left && !lamps.read().right);
+    select(9);
+    pulse(1);
+    assert.ok(lamps.read().left && !lamps.read().right);
+    t += 600;
+    assert.ok(!lamps.read().left);
+    lamps.feed('Indicators',{statusIndicateDirection:1,statusIndicateDirectionStop:2,frequencyIndicateDirection:2});
+    assert.ok(lamps.read().left);
+    t += 250;
+    assert.ok(!lamps.read().left);
+    lamps.reset();
+    pulse(3);
+    assert.ok(!lamps.read().left && !lamps.read().right);
+});
+
 test('subscribes only to the whitelisted fields (read-only), nothing else is called', async () => {
     const f = await setup();
     const all = {};
     f.sig.calls.forEach((c) => { all[c.iface] = c.fields.sort(); });
     assert.deepStrictEqual(all, {
         'de.bmw.infotainment.vehicle.CDS': ['statusEngineSpeed2', 'statusEngineTemperature'],
-        'de.bmw.infotainment.vehicle.CDS2': ['statusInjectionVolume'],            // 0.22.0: the counter of injected fuel
+        'de.bmw.infotainment.vehicle.CDS2': ['statusIndicate', 'statusInjectionVolume', 'statusLateralAccelerationMassCenter', 'statusLongitudinalAccelerationMassCenter', 'statusPushButtonMSA2'],            // 0.22.0: the counter of injected fuel
         'de.bmw.infotainment.vehicle.Vehicle2': ['statusCarSpeed2', 'statusDisplayedCCMessage', 'statusStandstillFunctions'],
         'de.bmw.chassis.VehicleStabilizationManagement': ['StandStillFunction'],     // 0.24.0: the number of BMW's message on the cluster now
         'de.bmw.infrastructure.VehicleInformation': ['DataPowerTrain2', 'statusGearboxDrive'],
-        'de.bmw.infotainment.drivingexcitement.FES': ['statusActualValueTorque2', 'statusFESVehicleDynamicSwitchHMI', 'statusSwitchDriveDynamicSport2'],
+        'de.bmw.infotainment.drivingexcitement.Efficiencytainment': ['backchannelDrivingmodeDxp'],
+        'de.bmw.infotainment.drivingexcitement.FES': ['statusActualValueTorque2', 'statusFESDriveStrategy', 'statusFESVehicleDynamicSwitchHMI', 'statusSwitchDriveDynamicSport2'],
         'de.bmw.infotainment.vehicle.Vehicle': ['statusDayNightChangeOver', 'statusNewCurrentUnitsStatusExt'],
         'de.bmw.infrastructure.VehicleCondition': ['VehicleCondition', 'vehicleConditionNoCrc'],     // 0.18.1: the copy without a CRC
         'de.bmw.infotainment.vehicle.TPMS': ['statusTyrePressure', 'statusTyreTemperature'],     // Dec 5 2026: the tyres' temperatures (M)
         'de.bmw.infotainment.KombiIF': ['statusBordcomputerAverage', 'statusBordcomputerTravelData', 'statusMenuCCMessage', 'statusRangeTankStatus'],     // 0.23.1: BMW's own messages listed
-        'de.bmw.infotainment.hmi.hmimediastate.HmiMediaState': ['playerMetadata'],
+        'de.bmw.infotainment.hmi.hmimediastate.HmiMediaState': ['coverArt', 'playerMetadata', 'trackProgress'],
         'de.bmw.infrastructure.analytics.BasicDataSet': ['basicDataSet'],              // 0.8.0: the gearbox oil (subscribed, never polled)
+        'de.bmw.dass.GapVehicleAhead': ['DataFrontVehicle'],
         'de.bmw.infotainment.displaydataserver.DisplayDataServer': ['functionalLibraryData'],      // 0.9.0: the cruise control, the speed limit sign
         'de.bmw.infotainment.displaydata.DisplayDataServer2': ['functionalLibraryData'],
         'de.bmw.body.DoorsWindowsRoofMirrors': ['CentralLockingSystemAndPanelStatus', 'CentralLockingSystemAndPanelStatus2'],     // 0.24.0: the doors' switches
-        'de.bmw.body.Light': ['IndicatorSteeringColumn', 'IndicatorSteeringColumnComplete'],       // 0.9.4: the BC button (subscribed, never polled)
+        'de.bmw.body.Light': ['IndicatorSteeringColumn', 'IndicatorSteeringColumnComplete', 'Indicators', 'StatusFunctionsIndicators', 'StatusFunctionsIndicators2'],       // 0.9.4: the BC button (subscribed, never polled)
         'de.bmw.infotainment.a4a.carplay.CarPlayManager': ['projectedGuidanceActive'],             // 0.9.10: a route runs (CarPlay)
         'de.bmw.infotainment.navigation.guiding.Guidance': ['guidanceState', 'guidingProvider'],  // 0.9.10: a route runs (BMW's navigation); 0.9.14: whose route
         'de.bmw.infotainment.misc.MDrive': ['dataDisplayGearbox'],                                 // 0.10.1: the cluster's gearbox programme (subscribed, never polled)
@@ -415,6 +489,31 @@ test('the gearbox programme: the one the cluster shows (MDrive) wins; without it
 });
 
 // 0.10.1 (the owner, Dec 9 2026: the lane assistant on, nothing of it shown): every new lane keeping value is in the log, whatever else came
+test('front media: metadata, time, chunked art and track changes', async () => {
+    const Signals = require('../shared/nsk_signals');
+    const fake = H.makeSignals(), s = new Signals({ signals: fake, log: H.makeLog() });
+    await s.start();
+    const send = (k,v) => fake.feed(fake.I.MEDIA, k, v);
+    const read = () => s.read().media;
+    send('playerMetadata', { firstLineType: 3, firstLineText: 'Test', secondLineType: 1, secondLineText: 'Artist', trackId: 7 });
+    send('trackProgress', { elapsed: 160000, total: 265000, trackId: 7 });
+    assert.deepStrictEqual([read().title,read().artist,read().position,read().duration], ['Test','Artist',160,265]);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBTkAAAAASUVORK5CYII=', 'base64');
+    for (const offset of [12,0]) send('coverArt', { trackId: 7, totalSize: png.length, offset, data: offset ? png.slice(12) : png.slice(0,12) });
+    assert.strictEqual(read().cover, 'data:image/png;base64,' + png.toString('base64'));
+    send('playerMetadata', { sink: 1, firstLineText: 'Other' });
+    assert.strictEqual(read().title,'Test');
+    send('playerMetadata', { trackId: 8, firstLineText: 'New' });
+    send('coverArt', { trackId: 7, data: png });
+    assert.strictEqual(read().cover,'');
+    assert.strictEqual(read().duration,0);
+    send('trackProgress', { elapsed: 10, total: 250 });
+    assert.strictEqual(read().position,10);
+    send('trackProgress', { hasProgress: false });
+    assert.strictEqual(read().duration,0);
+    s.stop();
+});
+
 test('a value the car itself reports as none (0.19.1) is gone half a second later, a passing one is not seen; the gear only by the message that gave it', async () => {
     const Signals = require('../shared/nsk_signals');
     const fake = H.makeSignals(), clock = { t: 100000 }, I = fake.I;
@@ -474,6 +573,75 @@ test('a provider back after more than 5 s away (0.19.1): what it sends only on a
     fake.gear('D', 3);
     assert.deepStrictEqual(got().slice(0, 2), ['D', 3]);
     s.stop();
+});
+
+test('Assisted View: direct radar precedes helper, stale targets expire, ACC differs from DCC and LIM', async () => {
+    const Signals = require('../shared/nsk_signals');
+    const project = require('../shared/cluster_lead').assisted;
+    const fake = H.makeSignals(), gap = 'de.bmw.dass.GapVehicleAhead';
+    let t = 10000;
+    const s = new Signals({signals:fake, log:H.makeLog()}, {now:()=>t});
+    await s.start();
+    try {
+        const input = () => project(s.read());
+        const mode = (ldmSym,ldmSymColor) => fake.feed('de.bmw.infotainment.displaydataserver.DisplayDataServer',
+            'functionalLibraryData',{ldmSym,ldmSymColor,cruiseCtrlSpeedHUD:100});
+        mode(3,1);
+        fake.feed(gap,'DataFrontVehicle',{frontVehicleObjectID:7,frontVehicleGapX:160});
+        t+=400;
+        s.lead.helper({t:'lead',cam:{at:t,lead:{m:11,id:8}},radar:{at:t,front:{id:4,gapX:192}}});
+        assert.strictEqual(input().distance,10);
+        assert.ok(input().tracking);
+        for (const bars of [0,1,2,3,4,5,null]) {
+            fake.feed('de.bmw.infotainment.displaydataserver.DisplayDataServer','functionalLibraryData',
+                {ldmSym:3,ldmSymColor:1,activeCruiseControl:{accBarsHUD:bars}});
+            assert.strictEqual(input().blocks,bars>=1&&bars<=4?bars:0);
+            assert.strictEqual(input().distance,10);
+        }
+        mode(1,1);assert.ok(!input().acc);
+        mode(7,1);assert.ok(input().c.lim && !input().tracking);
+        mode('LDM_SYM_ACC',3);assert.ok(input().acc && !input().tracking);
+        t+=350;assert.strictEqual(input().distance,11);
+        s.lead.helper({t:'lead',cam:{at:t,lead:null}});
+        assert.strictEqual(input().distance,12);
+        mode(3,4);assert.strictEqual(input().lead,null);
+        t+=401;mode(3,1);assert.strictEqual(input().lead,null);
+        assert.strictEqual(project({route:{active:false,turn:{}}}).turn,null);
+    } finally { s.stop(); }
+});
+
+test('Assisted View: selected gap stays visible independently of time headway',()=>{
+    const project=require('../shared/cluster_lead').assisted;
+    const i={accSymbol:true, cruise:{state:'on',speed:130},gapBars:3,speed:90};
+    assert.strictEqual(project(i).blocks,3);
+    assert.strictEqual(project(i).tracking,false);
+    i.lead={distance:45};
+    assert.strictEqual(project(i).headway,1.8);
+    i.speed=45;
+    assert.strictEqual(project(i).headway,3.6);
+    assert.strictEqual(project(i).blocks,3);
+    i.speed=12;
+    i.lead.distance=5;
+    const before=project(i).displayGap;
+    i.speed=0;
+    assert.strictEqual(project(i).headway,null);
+    assert.strictEqual(project(i).displayGap,before);
+    i.cruise.state='standby';
+    assert.strictEqual(project(i).blocks,0);
+    i.cruise.state='on'; i.cruise.lim=true;
+    assert.strictEqual(project(i).blocks,0);
+});
+
+test('Assisted View: departure requires a sustained gap increase from the same source and target',()=>{
+    const Lead=require('../shared/cluster_lead').Lead;
+    let t=0;
+    const lead=new Lead(()=>t);
+    const sample=(id,m)=>{t+=350;lead.direct({frontVehicleObjectID:id,frontVehicleGapX:m*16});return lead.read(0,'D').departure;};
+    [3,3,3,3].forEach(m=>assert.ok(!sample(1,m)));
+    assert.ok(!sample(2,6));
+    [6,6,6].forEach(m=>assert.ok(!sample(2,m)));
+    assert.ok(!sample(2,8));assert.ok(sample(2,9));
+    t+=751;assert.strictEqual(lead.read(0,'D'),null);
 });
 
 test('brake signals: no ready lamp, independent EPB, stale and invalid values fail closed', async () => {

@@ -40,13 +40,18 @@ test('the kit build (build.py) accepts app.json and produces the package, in a t
     assert.ok(js.indexOf('visible.js') < 0, 'preview-only files do not ship');
 });
 
-test('the built manifest asks for every interface of app.json as attributes only: no broadcast, no write flag, one method: queryContent (0.9.10)', () => {
+test('built manifest only permits read attributes, guidance and the fixed intake sensor channel', () => {
     const m = JSON.parse(fs.readFileSync(path.join(stage, 'source/manifest.json'), 'utf8'));
     const mine = Object.keys(H.APP.signals);
     const Q = 'de.bmw.infotainment.navigation.guiding.GuidanceEventList';
     mine.forEach((i) => {
         const p = m.proxies[i];
         assert.ok(p && typeof p === 'object', i);
+        if (i === 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu') {
+            assert.deepStrictEqual(p, { instances: 'SystemFunctionsInternalTasuInst1',
+                methods: ['sendTasuRequest'], broadcasts: ['sendTasuResponse'] });
+            return;
+        }
         if (i === Q) {      // the one question the owner allowed (Dec 8 2026): no attribute, no broadcast, the one method
             assert.deepStrictEqual(p, { instances: 'Main_Instance', methods: ['queryContent'] });
             return;
@@ -74,6 +79,16 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
     await H.waitFor(() => hu.ctx.background, 4000, 'the background engine');
     const eng = hu.ctx.background;
     assert.strictEqual(eng.state, 'off', 'OFF after start');
+    // Inject the transport at the bench boundary, leaving the built reader and panel input intact.
+    let intakeRequests = 0;
+    eng.intake.signals = { watch: async (iface, inst, handlers) => ({
+        available: true, shutdown() {}, proxy: { callMethod: async () => {
+            intakeRequests++;
+            handlers.sendTasuResponse({ udsResponse: [0,0,0,0,0,0,18,0,0,98,244,15,76] });
+        } }
+    }) };
+    await eng.intake.tick();
+    assert.strictEqual(intakeRequests, 0);
     await H.sleep(200);
     assert.strictEqual(mock.ops.length, 0, 'nothing reaches cluster-render before Show');
     // the car: drive-ready, parked
@@ -88,6 +103,7 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
     hu.settings.set('modeFallback', 'M');
     hu.settings.set('modeComfort', 'ID8M');
     hu.settings.set('modeEcoPro', 'ID8');
+    hu.settings.set('modeEcoInd', 'ID8M');
     hu.settings.set('modeSport', 'mtrack');
     hu.settings.set('modeSportPlus', 'mtrack');
     hu.settings.set('modeSportInd', 'mtrack');
@@ -100,6 +116,38 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
     const want = NE.LAYERS.filter((l) => !l.noText).length + 1 + SM.INFO_SLOTS.length + SM.SCALE_KEYS.length + SM.M_KEYS.length + SM.X_KEYS.length + SM.A_KEYS.length + SM.WR_KEYS.length;      // 0.9.0: the assistants, the seven wr (each look's own); 0.24.0: the words of BMW's message
     await H.waitFor(() => mock.liveLayers().length === want, 2000, want + ' layers at the service');
     assert.strictEqual(mock.fonts.size, 2, 'the info block\'s font and the M font');
+    await eng.intake.tick();
+    assert.strictEqual(eng._input().iat, 36, 'vehicle IAT reaches the cluster temperature model');
+    hu.feed('de.bmw.infotainment.vehicle.CDS', 'statusEngineTemperature', {temperatureEngineDrive:139, temperatureEngineOilDrive:143});
+    [125,126].forEach(valueTemperatureTransmissionOil => hu.feed('de.bmw.infrastructure.analytics.BasicDataSet', 'basicDataSet', {valueTemperatureTransmissionOil}));
+    const cds2 = 'de.bmw.infotainment.vehicle.CDS2';
+    hu.feed(cds2,'statusLateralAccelerationMassCenter',{lateralAccelerationCentreOfGravity:37403});
+    hu.feed(cds2,'statusLongitudinalAccelerationMassCenter',{longitudinalAccelerationCentreOfGravity:27597});
+    const meter=eng._input().gMeter;
+    assert.ok(Math.abs(meter.x+1)<0.001 && Math.abs(meter.y-1)<0.001 && meter.scale===1.5);
+    hu.feed(cds2,'statusPushButtonMSA2',{statusFunctionMSA:'MSA_AKTIVIERT'});
+    assert.strictEqual(eng._input().msa.enabled,true);
+    hu.feed(cds2,'statusPushButtonMSA2',{statusFunctionMSA:0});
+    assert.strictEqual(eng._input().msa.enabled,false);
+    const light = 'de.bmw.body.Light';
+    const checkLamps = (left,right,hazard) => assert.deepStrictEqual(eng._input().turnSignals, {left,right,hazard});
+    hu.feed(light,'StatusFunctionsIndicators',{activeFunctionIndicateDirection:7});
+    hu.feed(light,'Indicators',{statusIndicateDirection:'BLINKER_LINKS_EIN'});
+    checkLamps(true,false,false);
+    hu.feed(light,'Indicators',{statusIndicateDirection:0});
+    checkLamps(false,false,false);
+    hu.feed(light,'StatusFunctionsIndicators2',{activeFunctionIndicateDirection:'WARNBLINKEN_MANUELL'});
+    hu.feed(light,'Indicators',{statusIndicateDirection:3});
+    checkLamps(true,true,true);
+    hu.feed(light,'StatusFunctionsIndicators2',{activeFunctionIndicateDirection:'BLINKEN_AUS'});
+    checkLamps(false,false,false);
+    hu.feed(light,'StatusFunctionsIndicators2',{activeFunctionIndicateDirection:'TIPPBLINKEN_RECHTS'});
+    hu.feed('de.bmw.infotainment.vehicle.CDS2','statusIndicate',{statusIndicateDirection:2});
+    checkLamps(false,true,false);
+    hu.feed(light,'StatusFunctionsIndicators',0);
+    const rows = require(path.join(stage, 'source/javascript/temperatures.js')).temperatureRows(eng._input());
+    assert.deepStrictEqual(rows.map(r => r.value), [95,91,78,36]);
+    assert.ok(rows.every(r => r.min === 0));
     const PK = require(path.join(stage, 'source/javascript/gallery.js'));
     await H.waitFor(() => lastFrame && lastFrame.w === 1600 && PK.themes.slice(0, 8).every((t, i) => {
         const c = PK.cell(i);
@@ -183,6 +231,13 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
         assert.strictEqual(eng.model.morphT, 1);
         assert.ok(eng.cr === socket, eng.reason + log.lines.slice(-5).join('|'));
         console.log('Comfort to Eco model update ms', Date.now() - start);
+        mode(9);
+        assert.strictEqual(eng.targetLook, 'ID8M');
+        mode(7);
+        assert.strictEqual(eng.targetLook, 'ID8');
+        mode('ECO_PRO_INDIVIDUAL');
+        assert.strictEqual(eng.targetLook, 'ID8M');
+        mode(7);
         mode(255);
         assert.strictEqual(eng.targetLook, 'ID8');
         const background = eng.refs[eng.layers.findIndex(l => l.name === 'bg')];
@@ -267,6 +322,17 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
             await H.waitFor(() => !mock.hosted && !mock.layers.get(eng.idv.ref).uniforms.u_map[2], 2000, 'Chicane unhost');
         } finally { clearInterval(frames); }
         assert.strictEqual(eng.idv.page, 'trip');
+        hu.settings.set('modeComfort','id8-m');
+        await H.waitFor(()=>eng.owner==='id8-m' && eng.idv && eng.state==='on' && mock.liveLayers().length===1,4000,'ID8 M on panel');
+        assert.strictEqual(eng.idv.page,'default');
+        eng._bcPress(90,'test');
+        assert.strictEqual(eng.idv.page,'tyres');
+        hu.settings.set('bcWidgets',{'id8-m':{start:'assisted',remember:false,off:['media','map']}});
+        await H.waitFor(()=>eng.idv && eng.idv.page==='assisted',2200,'ID8 M automatic profile refresh');
+        eng._bcPress(90,'test');
+        assert.strictEqual(eng.idv.page,'gmeter');
+        hu.settings.set('modeComfort','g12-chicane');
+        await H.waitFor(()=>eng.owner==='g12-chicane' && eng.idv && eng.state==='on',4000,'back to Chicane');
         hu.settings.set('brightness', 80);
         await H.waitFor(() => mock.layers.get(eng.idv.ref).uniforms.u_light[0] === 0.8, 2000, 'Chicane brightness');
         await H.sleep(1550);
@@ -404,6 +470,68 @@ test('M Track Custom shares the controller and starts hidden with its own page',
     } finally { eng.stop(false); }
 });
 
+test('ID8 M: independent mode, ten BC pages, direct inputs, bounds and missing-signal handling', () => {
+    const lib = n => require(path.join(stage,'source/javascript',n));
+    const adapter = lib('idv_catalog').findTheme('id8-m');
+    const { Scene } = lib('idv7');
+    const prefs = {speedCal:2,tankLitres:52,info:true,bcWidgets:{'id8-m':{start:'default',remember:true}}};
+    const settings = { get:k=>prefs[k],set:(k,v)=>{prefs[k]=v;} };
+    const scene = new Scene(adapter,settings);
+    assert.strictEqual(adapter.pages.length,10);
+    assert.strictEqual(scene.page,'default');
+    const input={speed:100,rpm:3100,gear:4,program:'M',stage:'D',outside:14,clock:new Date(2026,1,10,8,47),fuel:22,
+        route:{active:true,turn:{say:'LEFT',road:'Test',dist:'200',unit:'m'}},brakes:{showParkingBrake:true,showAutoHold:true},
+        turnSignals:{left:true,right:true},msa:{icon:'active'},limitSign:80,gMeter:{scale:1,x:-.4,y:.25,radii:[.2,.3,.1,.5],peaks:[.1,.2,.3,.4]},
+        oil:98,coolant:90,gearbox:72,iat:22,media:{title:'Test',artist:'Driver',position:31,duration:185},
+        tyres:{FL:2.2,FR:2.3},tyreTemps:{FL:36,FR:38},pUnit:'bar',tUnit:'F',modeKey:'sportplus',torque:398,boost:1.2,
+        driveTrip:{totalKm:30102,tripKm:14.8,unit:'km/L',average:9.2,fill:.31}};
+    input.assisted=lib('cluster_lead').assisted({speed:100,lead:{distance:22},accSymbol:true,gapBars:3,cruise:{state:'on',speed:120}});
+    scene.update({...input,trackData:{peaks:[330,510,2]}});
+    assert.deepStrictEqual(scene.peaks,[510,330,29.0076]);
+    scene.update({trackData:{peaks:[0,0,0]}});
+    assert.deepStrictEqual(scene.peaks,[0,0,0]);
+    const seen=[];
+    for (const page of adapter.pages) {
+        assert.strictEqual(scene.page,page);
+        scene.update(input);
+        if(scene.fade){scene.fade.at-=500;scene.update(input);}
+        assert.ok(scene.cache.velocity.value.indexOf('102')>=0);
+        assert.strictEqual(scene.cache.gear.value,'4');
+        for(const region of scene.regions) {
+            const {x,y,w,h}=region.rect;
+            assert.ok(x>=176 && y>=0 && x+w<=1776 && y+h<=660);
+            assert.strictEqual(region.bytes.length,w*h*4);
+        }
+        const cv=scene.preview();
+        const start=(265*cv.w+1001)*4;
+        seen.push(Buffer.from(cv.d.buffer).slice(start,start+280*cv.w*4).toString('base64').slice(0,80));
+        if(page==='map'){
+            scene.update(Object.assign({},input,{mapLive:true}));
+            assert.deepStrictEqual(scene.mapWindow,adapter.mapRect);
+        }
+        scene.update({});
+        scene.next();
+    }
+    assert.strictEqual(scene.page,'default');
+    assert.strictEqual(new Scene(adapter,settings).page,'default');
+    assert.ok(new Set(seen).size>1);
+    scene.update(input);
+    scene.update(input);
+    assert.strictEqual(scene.regions.length,0);
+    prefs.bcWidgets['id8-m']={start:'setup',remember:false,order:['setup','media'],off:['tyres']};
+    scene.refresh(false);
+    assert.strictEqual(scene.page,'setup');
+    scene.next();
+    assert.strictEqual(scene.page,'media');
+    assert.strictEqual(new Scene(adapter,settings).page,'setup');
+    const cover=lib('id8_cover');
+    const tile=new (lib('kit/canvas').Canvas)(32,32);
+    tile.clear('#fb3644');
+    const art=cover.album('data:image/png;base64,'+tile.png().toString('base64'));
+    assert.ok(art && art.d[0]===251 && art.d[1]===54);
+    assert.strictEqual(cover.album('data:image/jpeg;base64,Zm9v'),null);
+});
+
 test('Chicane: metric readings, bounded gauges, BC memory, incremental updates', () => {
     const lib = n => require(path.join(stage, 'source/javascript', n));
     const adapter = lib('idv_catalog').findTheme('g12-chicane');
@@ -462,10 +590,15 @@ test('gallery: original defaults, assignments, disable, back and overflow', () =
     hit('look:mtrack');
     hit('apply:modeSport');
     hit('apply:modeSportPlus');
+    hit('apply:modeEcoInd');
+    assert.strictEqual(data.modeEcoInd,'mtrack');
+    assert.strictEqual(data.modeEcoPro,'factory');
     assert.strictEqual(data.clusterFamily, 'auto');
     hit('back');
     hit('overview');
     hit('disable:modeSport');
+    hit('disable:modeEcoInd');
+    assert.strictEqual(data.modeEcoInd,'factory');
     assert.strictEqual(data.modeSport, 'factory');
     assert.strictEqual(data.modeSportPlus, 'mtrack');
     assert.strictEqual(on, false);
@@ -531,6 +664,18 @@ test('gallery: original defaults, assignments, disable, back and overflow', () =
     hit('look:g12-chicane');
     page.home();
     assert.ok(!page.selected && page.page === 0);
+    hit('next');
+    hit('look:id8-m');
+    hit('widgets');
+    hit('widgetNext');
+    hit('toggle:gmeter');
+    hit('default:temps');
+    assert.deepStrictEqual(data.bcWidgets['id8-m'].off,['gmeter']);
+    assert.strictEqual(data.bcWidgets['id8-m'].start,'temps');
+    hit('up:assisted');
+    assert.strictEqual(data.bcWidgets['id8-m'].order[5],'assisted');
+    hit('modes');
+    page.home();
     hit('next');
     hit('look:g12-chicane');
     hit('apply:modeAdaptive');

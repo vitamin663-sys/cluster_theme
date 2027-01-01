@@ -208,7 +208,12 @@ class NskEngine {
         this.wordWas = null;            // 0.9.11: the tachometer's word last logged
         this.wordLogs = 0;
         this.bc = new BcButton({ log: this.log, now: this.now, onPress: (held, field) => this._bcPress(held, field) });
-        this.sig = new Signals({ signals: ctx.signals, log: this.log }, { now: this.now, limits: d.limits, onVehicleCondition: (v, noCrc) => this.vs.feed(v, noCrc),
+        this.sig = new Signals({ signals: ctx.signals, log: this.log }, { now: this.now, limits: d.limits, onVehicleCondition: (v, noCrc) => {
+                this.vs.feed(v, noCrc);
+                this.sig.msaState = this.vs.known ? this.vs.state : null;
+                if (this.sig.msaState !== 10) this.sig.msa.reset();
+                if (this.vs.known) { this.sig.driveTrip.condition(this.vs.state); this.sig.gMeter.condition(this.vs.state); }
+            },
             onStalk: (f, v) => this.bc.feed(f, v), onMessages: (what, v, field) => this.cc.feed(what, v, field) });
         // 0.24.0: BMW's own messages, read from the car and drawn over the look (the model's card); ccAside: one whose words are not known: give way to BMW's cluster
         this.cc = new BmwMessages({ log: this.log, now: this.now, can: (text) => this.model.canSay(text) });
@@ -932,6 +937,7 @@ class NskEngine {
     _input() {
         const i = require('./cluster_units').display(this.sig.read(), this.settings), vs = this.vs;
         i.route = this.route.read();
+        i.assisted = require('./cluster_lead').assisted(i);
         // 0.16.2: how long ago the car sent the rpm and the speed (the bars run through the samples at their own times)
         const ra = this.sig.sig('rpm').age, sa = this.sig.sig('speed').age;
         i.rpmAge = i.rpm === null ? null : ra;

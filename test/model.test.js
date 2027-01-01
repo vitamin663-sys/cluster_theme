@@ -8,6 +8,30 @@ const shaders = require('../shared/nsk_shaders');
 const V = require('../shared/visible');
 const H = require('./helpers');
 
+test('Setup transmission is independent of gear and shares the FES fallback across themes', () => {
+    const D = require('../apps/cluster_theme/mt_decode');
+    const S = require('../apps/cluster_theme/mt_setup');
+    for (const stage of ['P','R','N','D','S','M']) {
+        const input = { mode:'sportplus', t:{stage} };
+        assert.deepStrictEqual(S.id8Setup(input).levels, [3,3,2,2]);
+        assert.deepStrictEqual(S.id8Setup(input).counts, [3,3,2,2]);
+        assert.strictEqual(S.driveOverview(input).rows[1], 'SPORT PLUS');
+    }
+    const t = D.chassisModes({actualTransmissionMode:'COMFORT', gearboxTargetMode:'SPORT', steeringMode:'SPORT'});
+    for (const [mode,label] of Object.entries({sport:'SPORT',comfort:'COMFORT',ecopro:'COMFORT',adaptive:'ADAPTIVE'})) {
+        assert.deepStrictEqual(S.driveOverview({t,mode}).rows,Array(4).fill(label));
+    }
+    assert.deepStrictEqual(S.id8Setup({t,mode:'adaptive'}).levels,[0,0,0,0]);
+    assert.deepStrictEqual(S.id8Setup({t:{modeRaw:9},mode:'ecopro'}).rows,Array(4).fill('INDIVIDUAL'));
+    assert.deepStrictEqual(S.driveOverview({mode:'sportind',t:D.chassisModes({actualEngineMode:'SPORT_PLUS',steeringMode:'SPORT'})}).rows,
+        ['SPORT PLUS','INDIVIDUAL','SPORT','INDIVIDUAL']);
+    assert.strictEqual(S.driveOverview({t,mode:'sportind'}).levels[1],1);
+    assert.strictEqual(S.id8Setup({t,mode:'sportind'}).rows[1],'COMFORT');
+    assert.strictEqual(D.chassisModes({gearboxMode:'SPORT_PLUS'}).transmission,'SPORT PLUS');
+    assert.strictEqual(D.chassisModes({gearboxMode:2}).transmission,null);
+    assert.strictEqual(D.chassisModes({gearboxMode:'SPORT',transmissionMode:'COMFORT'}).transmission,null);
+});
+
 const CAR = { rpm: 2100, speed: 87, coolant: 91, oil: 98, stage: 'D', gear: 6, program: 'D', driveMode: 4, dayNight: 1 };
 const LAYERS = Object.keys(shaders.layers);          // every layer in every look (0.19.1; four layers and two looks until then)
 const BASES = ['M', 'ID8'];          // 0.7.0: three looks; Dec 5 2026: COMFORT gone; Dec 7 2026: SPORT gone (ID8 stands in: the info block, the shaders' layers)
@@ -346,6 +370,12 @@ test('the 0.9.0 looks: each draws with its own layer (hexa: ID8; isport, isrev a
             assert.deepStrictEqual(M.SCALE_KEYS.map((k) => unsq(inf[k].text)).join(' '), M.it('\u00b0C') + ' 160 100 50 1/1 1/2 0 8 0 1 2 3 4 5 6 7', mode + ': the rev bar\'s numerals, the gauges\' labels');
             assert.ok(inf.rn3.color[3] > 0 && inf.sn2.color[3] > 0 && inf.sn0.color[3] > 0, mode + ': shown with the info block off; the coolant\'s unit by its thermometer (0.20.0)');
             assert.strictEqual(unsq(inf.mGear.text), 'D6');
+            for (const [stage, program, gear, expected] of [['D','S',4,'S4'], ['D','M',3,'M3'],
+                ['D','S',null,'S'], ['D','M',null,'M'], ['P','S',3,'P'], ['R','M',2,'R'], ['N','M',1,'N']]) {
+                const car = Object.assign({}, CAR, { stage, program, gear });
+                const sport = mk({ modeSource: 'manual', manualMode: mode, info: false }, car);
+                assert.strictEqual(unsq(sport.info().mGear.text), expected);
+            }
             assert.deepStrictEqual([inf.bstL.text, inf.mUnit.text], [M.it('RPM x 1000'), M.it('km/h')], mode + ': slanted (0.20.0)');
             const r = m.uniforms('isrev'), g = m.uniforms('isgauge');      // the rpm on the 0..8 bar, the ceiling; coolant 91 on 50 / 100 / 160 (100 half way up), fuel 41.5 of 83 l
             assert.ok(Math.abs(r.u_ra[1] - 2100 / 8000) < 1e-6 && Math.abs(g.u_g0[3] - 3 / 7) < 1e-6 && Math.abs(g.u_g1[3] - 4 / 7) < 1e-6 && Math.abs(g.u_gz[1] - 4 / 7) < 1e-6, mode + ': the bar and the gauges (whole segments: 91 degC 3 of 7, half a tank 4)');
@@ -1295,6 +1325,25 @@ test('BMW\'s message: its words whole, as large as they fit, in parts by turns w
         for (let i = 0; i < 8; i++) m.step(33, car);
         assert.deepStrictEqual([m.uniforms('msg').u_ms, m.info().cc.color[3], m.cc], [[0, m.uniforms('msg').u_ms[1], m.uniforms('msg').u_ms[2], 0], 0, null], mode + ': gone');
     });
+});
+
+test('current drive: distance, economy units, saturation, restart and missing fuel', () => {
+    const trip = new (require('../shared/drive_trip'))();
+    trip.totalReading(10006);
+    trip.condition(8); trip.fuel(1, 0); trip.speed(72, 0);
+    trip.condition(10); trip.speed(72, 1000); trip.fuel(1.002, 0);
+    assert.strictEqual(trip.km, 0.02);
+    assert.strictEqual(trip.read('kmL').average.toFixed(1), '10.0');
+    assert.strictEqual(trip.read('l100km').fill, trip.read('kmL').fill);
+    trip.speed(72, 2000);
+    assert.strictEqual(trip.read('l100km').average.toFixed(1), '5.0');
+    trip.speed(72, 4000);
+    assert.strictEqual(trip.read('kmL').fill, 1);
+    trip.fuel(1.003, 1);
+    assert.strictEqual(trip.read('kmL').average, null);
+    trip.condition(12); trip.condition(10);
+    assert.strictEqual(trip.km, 0); assert.strictEqual(trip.total, 10006);
+    assert.strictEqual(trip.read('kmL').average, null);
 });
 
 run('model.test.js').then((n) => process.exit(n ? 1 : 0));

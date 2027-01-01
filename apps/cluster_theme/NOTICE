@@ -593,3 +593,7 @@ Source graphics and theme data licensed under CC BY 4.0
 https://creativecommons.org/licenses/by/4.0/
 Adapted for Cluster Theme with metric scales and captions, BC widgets, new data
 bindings, a thumbnail and a different rendering pipeline. No endorsement implied.
+
+ID8 M media cover decoding uses shared/jpeg_decoder.js (jpeg-js).
+Copyright 2011 notmasteryet. Apache License 2.0.
+See licenses/jpeg-decoder-Apache-2.0.txt.

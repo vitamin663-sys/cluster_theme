@@ -1,9 +1,21 @@
 # Cluster Theme
 
-**Status: 0.28.0, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+**Status: 0.29.0, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+
+## ID8 M · 0.29.0
+
+Select **Next → ID8 M** on the second gallery page. Keep the cluster family on Auto, assign a driving mode and use the common power control. The original ID8 Sport entry and all existing mode assignments are preserved.
+
+**BC widgets** lets you reorder, enable, choose a start page and remember the last page. The Widgets button switches between two lists. Pages are Default, Tyres, Map, Media, Sport display, Trip, Assisted View, G-Meter, Setup and Temperatures. Map uses the existing map host and needs an active map source. Route guidance follows the common switch and the theme override. CarPlay / BMW turn details and media artwork depend on the provider.
+
+ID8 M uses the live renderer and the same vehicle receivers as the rest of Cluster Theme. The widget values depend on installed options and the MGU catalogue. Torque and RPM give calculated PS. The Assisted View shows one lane. A detected vehicle is positioned by the measured time gap while moving. The four green blocks follow the car's setting, even without a target. Their scale (1.0, 1.4, 1.8, 2.2 seconds) is provisional pending G29 measurement. It is a display scale only. No steering, throttle or braking commands are sent.
+
+Inspect parking and brake indicators, shift programme, speed units, BMW warnings, theme handoff and native map availability while parked. This build has only been exercised with the bench renderer.
 
 Install cluster_theme through MGU Store. Disable other cluster apps and their automatic startup first. Test only when parked. See docs/PARKED_TEST_PLAN.md for the original themes. No on-car verification of this fork.
 
+- Turn signals use read-only notifications from BMW Light (active function and lamp phase) with CDS2 as a backup phase source. With a custom theme active, the gallery header shows the sampled arrows. The shared cluster input exposes turnSignals.left and turnSignals.right for each lit phase. Both arrows light for hazards. Missing direction or stale lamp data leaves the arrows off. The standalone ID8 M preview accepts the same notifications for bench playback and has no direct connection to the car. Signal references are in [Redline](https://github.com/cauliflowermossgrape/idrive7-apps/blob/main/apps/redline/hud-signals.js).
+- Intake temperature (IAT) is optional. While a custom theme is active and the vehicle reports drive readiness, the app reads this one sensor via InternalTasu every two seconds. The home status shows a recent reading in °C. Three unanswered requests pause reads for 30 seconds. No diagnostic writes. Vehicle support is unverified.
 - Common settings > ACC / Driving Assistant defaults to Full screen. Keep custom keeps the theme visible for the assisted driving view. Other warnings and BMW display requests can still take priority.
 - Back returns to the previous page. Home opens the first gallery page.
 - Common settings > BMW notifications defaults to Full screen. Overlay exposes the native bottom Check Control area while the cluster reports a displayed message. Red warnings and separate pop-ups retain priority. Test while parked and use Full screen if any message is clipped or missing.

@@ -2,18 +2,18 @@
 /**
  * mt_modes.js - which display each driving mode gets. Pure, Node 8.
  *
- * Slots (mt_decode.driveMode): ecopro, comfort, comfortplus, sport, sportind, sportplus, adaptive. Each has a setting whose
+ * Slots (mt_decode.driveMode): ecopro, ecoind, comfort, comfortplus, sport, sportind, sportplus, adaptive. Each has a setting whose
  * value is 'mtrack' or 'factory' (BMW's own cluster); Comfort+ has 'comfort' too, the same as Comfort. All slots including modeFallback default to the BMW cluster.
  */
 
-const SLOTS = ['ecopro', 'comfort', 'comfortplus', 'sport', 'sportind', 'sportplus', 'adaptive'];
+const SLOTS = ['ecopro', 'ecoind', 'comfort', 'comfortplus', 'sport', 'sportind', 'sportplus', 'adaptive'];
 const KEY = {
-    ecopro: 'modeEcoPro', comfort: 'modeComfort', comfortplus: 'modeComfortPlus', sport: 'modeSport', sportind: 'modeSportInd',
+    ecopro: 'modeEcoPro', ecoind: 'modeEcoInd', comfort: 'modeComfort', comfortplus: 'modeComfortPlus', sport: 'modeSport', sportind: 'modeSportInd',
     sportplus: 'modeSportPlus', adaptive: 'modeAdaptive',
 };
 const DEFAULT = {};
 SLOTS.forEach(slot => { DEFAULT[slot] = 'factory'; });
-const LABEL = { ecopro: 'ECO PRO', comfort: 'COMFORT', comfortplus: 'COMFORT+', sport: 'SPORT', sportind: 'SPORT INDIVIDUAL', sportplus: 'SPORT+', adaptive: 'ADAPTIVE' };
+const LABEL = { ecopro: 'ECO PRO', ecoind: 'ECO INDIVIDUAL', comfort: 'COMFORT', comfortplus: 'COMFORT+', sport: 'SPORT', sportind: 'SPORT INDIVIDUAL', sportplus: 'SPORT+', adaptive: 'ADAPTIVE' };
 
 const theme = (v, d) => (v === 'mtrack' || v === 'factory' ? v : d);
 

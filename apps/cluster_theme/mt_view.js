@@ -209,7 +209,7 @@ function gearGlyphs(t) {
 }
 
 /** Drive overview bars: how sporty the driving mode is (BMW shows its shift setting there). */
-const STACK = { ecopro: 1, comfort: 1, comfortplus: 1, adaptive: 1, sport: 2, sportind: 2, sportplus: 3 };
+const { STACK, driveOverview } = require('./mt_setup');
 
 const KM_PER_LITRE = Object.assign({}, READOUTS.consumption, {
     unit: 'km/L',
@@ -284,7 +284,7 @@ function build(input) {
     const bcMode = get('bcMode') || 'mtrack';
     // Only a renderer caller with explicit M data (the offline reference fixture)
     // can supply M settings. The live G21 engine never synthesises these channels.
-    const ms = input.mSetup;
+    const ms = input.mode === 'adaptive' ? null : input.mSetup;
     const overview = bcMode === 'mtrack' && input.bc && input.bc.page === 'setup';
     // the windows onto BMW's own drawing: panel places (x, y, w, h; 0 0 0 0 closed)
     const dwin = (on, r) => (on ? [r.x, r.y, r.w, r.h] : [0, 0, 0, 0]);
@@ -470,15 +470,7 @@ function build(input) {
         TX.title2 = { text: '', color: label };
         bcRows([get('rightTop') || 'consumption', get('rightBottom') || 'avgSpeed']);
     }
-    const mode = input.mode, level = STACK[mode] || 0;
-    const gear = t.stage === 'D' ? (t.program || 'D') : t.stage;
-    const trans = { D: 'DRIVE', S: 'SPORT', M: 'MANUAL', P: 'PARK', R: 'REVERSE', N: 'NEUTRAL' };
-    const fallback = D.chassisFallback(mode, t.modeRaw);
-    const chassisLevel = s => s === 'SPORT' ? 2 : s === 'COMFORT' ? 1 : 0;
-    const rows = [mode === 'sportplus' ? 'SPORT PLUS' : mode === 'comfortplus' ? 'COMFORT PLUS' : M.LABEL[mode] || '--',
-        trans[gear] || '--', t.steering || fallback, t.suspension || fallback];
-    const levels = [level, gear === 'D' ? 1 : gear === 'S' ? 2 : gear === 'M' ? 3 : 0,
-        chassisLevel(rows[2]), chassisLevel(rows[3])];
+    const { rows, levels } = driveOverview(input);
     if (ms) {
         const choices = [
             ['EFFICIENT', 'SPORT', 'SPORT PLUS'], ['COMFORT', 'SPORT', 'SPORT PLUS'],

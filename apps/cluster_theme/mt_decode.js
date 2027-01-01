@@ -84,7 +84,7 @@ function programRaw(v) { return rawOf(v, 'displayProgramGearbox'); }
 
 /**
  * FES.statusFESVehicleDynamicSwitchHMI.actualValueModeDrivingExperience -> one of M Track's mode slots:
- * 'ecopro', 'comfort', 'comfortplus', 'sport', 'sportind', 'sportplus', 'adaptive', or null (none / unknown).
+ * 'ecopro', 'ecoind', 'comfort', 'comfortplus', 'sport', 'sportind', 'sportplus', 'adaptive', or null (none / unknown).
  * Wire numbers: 1 Sport, 2 Sport+, 3 Sport Individual, 4 Comfort, 5 Comfort+, 6 Comfort Individual,
  * 7 Eco Pro, 8 Eco Pro+, 9 Eco Pro Individual, 10 Adaptive; plug-in hybrids 15..23 (bimmer-lab hud.js,
  * from the kit's live_data). Names come with or without PHEV_.
@@ -101,7 +101,7 @@ function chassisFallback(mode, raw) {
     if (!mode) return '--';
     const code = enumOf(raw);
     const name = num(code) ? MODE_NAMES[code] : code;
-    if (mode === 'sportind' || /INDIVID/.test(name || '')) return 'INDIVIDUAL';
+    if (mode === 'sportind' || mode === 'ecoind' || /INDIVID/.test(name || '')) return 'INDIVIDUAL';
     if (mode === 'sport' || mode === 'sportplus') return 'SPORT';
     if (mode === 'comfort' || mode === 'comfortplus' || mode === 'ecopro') return 'COMFORT';
     return '--';
@@ -109,7 +109,7 @@ function chassisFallback(mode, raw) {
 
 // Decode only independent component values here.
 function chassisModes(v, enums) {
-    const result = { steering: null, suspension: null };
+    const result = { steering: null, suspension: null, transmission: null, engineSetting: null };
     const seen = {};
     function visit(obj, prefix, depth) {
         if (!obj || typeof obj !== 'object' || depth > 6 || Array.isArray(obj)) return;
@@ -117,8 +117,9 @@ function chassisModes(v, enums) {
             const path = prefix + key, raw = obj[key];
             if (raw && typeof raw === 'object') return visit(raw, path + '.', depth + 1);
             if (/available|possible|supported|request|target|preset|config|default|memory|profile|last|previous/i.test(path)) return;
-            const kind = /steering|servotronic/i.test(path) ? 'steering' : /suspension|damper|damping/i.test(path) ? 'suspension' : null;
-            if (!kind || !/mode|setting|characteristic|program|actual|status|^(steering|suspension|dampers?)$/i.test(path)) return;
+            const kind = /steering|servotronic/i.test(path) ? 'steering' : /suspension|damper|damping/i.test(path) ? 'suspension' :
+                /transmission|gearbox|drivelogic|getriebe/i.test(path) ? 'transmission' : /engine|motor/i.test(path) ? 'engineSetting' : null;
+            if (!kind || !/mode|setting|characteristic|program|actual|status|^(steering|suspension|dampers?|transmission|gearbox|drivelogic|getriebe|engine|motor)$/i.test(path)) return;
             let name = enumOf(raw);
             const map = enums && enums[path];
             if (num(name) && map) {
@@ -126,7 +127,9 @@ function chassisModes(v, enums) {
                 name = keys.length === 1 ? keys[0].toUpperCase() : null;
             }
             if (typeof name !== 'string' || /NOT_|INVALID|UNAVAILABLE|UNKNOWN|NO_/.test(name)) return;
-            const match = name.match(/(?:^|_)(COMFORT|SPORT)$/);
+            const match = kind === 'transmission' || kind === 'engineSetting'
+                ? name.replace(/SPORT(?:[ _-]?PLUS|\+)$/, 'SPORT PLUS').match(/(?:^|_)(COMFORT|SPORT|SPORT PLUS)$/)
+                : name.match(/(?:^|_)(COMFORT|SPORT)$/);
             if (!match) return;
             if (!seen[kind]) result[kind] = match[1];
             else if (result[kind] !== match[1]) result[kind] = null;
@@ -146,6 +149,7 @@ function driveMode(v) {
     if (/^SPORT_(EXPERT|PLUS)/.test(name)) return 'sportplus';
     if (/^SPORT_INDIVID/.test(name)) return 'sportind';
     if (/^SPORT/.test(name)) return 'sport';
+    if (/^ECO(?:_PRO)?_INDIVID/.test(name)) return 'ecoind';
     if (/^ECO|HYBRID_ECO/.test(name)) return 'ecopro';
     if (/^ADAPTIVE/.test(name)) return 'adaptive';
     if (/^COMFORT_PLUS/.test(name)) return 'comfortplus';
