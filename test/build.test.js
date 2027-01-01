@@ -470,6 +470,86 @@ test('M Track Custom shares the controller and starts hidden with its own page',
     } finally { eng.stop(false); }
 });
 
+test('ID8 M: panel bounds, parked gauge tips, BC redraw and tyre layers', () => {
+    const lib = n => require(path.join(stage,'source/javascript',n));
+    const { Scene }=lib('idv7');
+    const theme=lib('idv_catalog').findTheme('id8-m');
+    const scene=new Scene(theme,{get:()=>undefined,set:()=>{}});
+    assert.deepStrictEqual(scene.box,{x:0,y:0,w:1920,h:720});
+    assert.strictEqual(scene.box.w*theme.view.source.h,scene.box.h*theme.view.source.w);
+    assert.deepStrictEqual(theme.mapRect,[698,125,569,370]);
+    const stopped={speed:0,rpm:0,stage:'P',oil:100,fuel:26};
+    scene.update(stopped);
+    // Tick locations are measured from the original dial, independent of the BC layout.
+    function whiteTip(x,y) {
+        const at=(Math.round(1.2*y)*1920+Math.round(1.2*x))*4;
+        assert.ok(scene.art.d[at]>230 && scene.art.d[at+1]>230 && scene.art.d[at+2]>230, [x,y].join(','));
+    }
+    whiteTip(320,467);
+    whiteTip(1320,468);
+    const original=Buffer.from(scene.art.d);
+    scene.update(Object.assign({},stopped,{rpm:800}));
+    whiteTip(1347,429);
+    // RPM 1 used to land in the middle of the blue BC panel.
+    for(let row=407;row<431;row++)for(let col=1050;col<1068;col++){
+        const at=(Math.round(1.2*row)*1920+Math.round(1.2*col))*4;
+        assert.ok(scene.art.d[at]<150,'idle left a stray digit near the gear');
+    }
+    scene.update(stopped);
+    scene.page='tyres';
+    scene.update({...stopped,speed:150,rpm:4000,rpmMax:7000});
+    whiteTip(190,220);
+    whiteTip(1440,274);
+    const cv=scene.preview();
+    assert.strictEqual(cv.d[3],255);
+    assert.strictEqual(cv.d[(719*1920+960)*4+3],255,'full lower row');
+    let clockPixels=0;
+    for(let y=623;y<651;y++)for(let x=99;x<225;x++){
+        if(cv.d[(y*cv.w+x)*4]>190)clockPixels++;
+    }
+    assert.ok(clockPixels>50,'v34 clock stays at its original 720p baseline');
+    const lowerBody=4*(406*cv.w+953);
+    assert.ok(scene.art.d[lowerBody+2]>140,'BC car lower body stays blue');
+    assert.ok(scene.pictures.face2 && scene.pictures.unitbar);
+    scene.page='assisted';
+    const follow=(blocks,distance)=>{
+        const assisted=lib('cluster_lead').assisted({speed:100,lead:distance?{distance}:null,
+            accSymbol:true,gapBars:blocks,cruise:{state:'on',speed:100}});
+        const input={...stopped,speed:100,assisted};
+        scene.update(input);
+        if(scene.fade){scene.fade.at-=500;scene.update(input);}
+        return Buffer.from(scene.art.d);
+    };
+    const region=(frame,y)=>frame.subarray((1920*y+965)*4,(1920*y+1005)*4);
+    const clear=follow(1,0),full=follow(4,0);
+    // The original roof blends slightly with the road through its shadow.
+    const roof=(1920*388+985)*4;
+    assert.ok(clear[roof+1]<100 && full[roof+1]<100,'ACC bars must stay behind the Z4');
+    assert.ok(!region(clear,276).equals(region(full,276)),'fourth bar visible without target');
+    const near=follow(4,12),far=follow(4,34);
+    assert.ok(!region(near,337).equals(region(full,337)),'near lead car visible');
+    assert.ok(!region(far,295).equals(region(full,295)),'distant lead car visible');
+    assert.ok(region(far,337).equals(region(full,337)),'lead car moved off the near block');
+    assert.ok(region(follow(4,0),295).equals(region(full,295)),'lost contact clears the car');
+    scene.page='map';
+    scene.update(stopped);
+    scene.fade=null;
+    scene.update(stopped);
+    const center=(258*1920+976)*4+3;
+    assert.strictEqual(scene.art.d[center],0,'map opening must clear the previous widget');
+    scene.page='media';
+    scene.update(stopped);
+    scene.fade=null;
+    scene.update(stopped);
+    assert.strictEqual(scene.art.d[center],255,'media must restore the opaque widget');
+    scene.page='default';
+    scene.update(stopped);
+    for(const x of [126,1488])for(let y=65;y<587;y++){
+        const at=(y*1920+x)*4;
+        assert.ok(original.slice(at,at+245*4).equals(Buffer.from(scene.art.d.buffer,at,245*4)), 'rail did not return to zero at '+x+','+y);
+    }
+});
+
 test('ID8 M: independent mode, ten BC pages, direct inputs, bounds and missing-signal handling', () => {
     const lib = n => require(path.join(stage,'source/javascript',n));
     const adapter = lib('idv_catalog').findTheme('id8-m');
@@ -499,7 +579,7 @@ test('ID8 M: independent mode, ten BC pages, direct inputs, bounds and missing-s
         assert.strictEqual(scene.cache.gear.value,'4');
         for(const region of scene.regions) {
             const {x,y,w,h}=region.rect;
-            assert.ok(x>=176 && y>=0 && x+w<=1776 && y+h<=660);
+            assert.ok(x>=0 && y>=0 && x+w<=1920 && y+h<=720);
             assert.strictEqual(region.bytes.length,w*h*4);
         }
         const cv=scene.preview();

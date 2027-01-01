@@ -1,8 +1,8 @@
 'use strict';
-// Native ID8 M. Coordinates below are the 1600 x 600 artwork inside the
-// existing content surface. BMW retains the lamp margins and warning strip.
+// v34 on the native 1920 x 720 cluster. The body, all BC layers and SVG
+// glyphs come from the same local original (tools/import_id8.js).
 const { Canvas } = require('./kit/canvas');
-const { text, clamp, sub } = require('./idv7');
+const { text:kitText, clamp, sub } = require('./idv7');
 const { powerPS } = require('./mt_decode');
 const { id8Setup } = require('./mt_setup');
 const { temperatureRows } = require('./temperatures');
@@ -11,39 +11,73 @@ const finite = Number.isFinite, white = '#fffdf8', cyan = '#5cdcff', red = '#ff4
 const pages = ['default','tyres','map','media','sport','trip','assisted','gmeter','setup','temps'];
 const names = {default:'Default',tyres:'Tyres',map:'Map',media:'Media',sport:'Sport display',trip:'Trip',
     assisted:'Assisted View',gmeter:'G-Meter',setup:'Setup',temps:'Temperatures'};
-const mapRect = [758,134,474,308];
+const view={panel:{x:0,y:0,w:1920,h:720},source:{x:0,y:0,w:1920,h:720}};
+const mapRect=[698,125,569,370];
 const fmt = (v,d) => finite(v) ? v.toFixed(d||0) : '--';
 const pad = n => ('0'+n).slice(-2);
 const fraction = n => finite(n) ? clamp(n,0,1) : 0;
-const scale = 1600/2250;
-const X = n => Math.round(n*scale);
-const Y = n => Math.round((n-225)*scale);
-function data() {
+// Live telemetry is in physical panel pixels. The source viewBox is kept in the
+// compiler. Inline draw calls below use the v34 logical grid for live overlays.
+const scale=1600/2250;
+const X=n=>Math.round(n*scale);
+const Y=n=>Math.round((n-225)*scale);
+const ratio=1920/1600;
+const px=v=>Math.round(v*ratio);
+function data(){
     const images=require('./id8_m_art');
-    const assets={};
-    for (const k of Object.keys(images)) assets[k]={w:images[k].w,h:images[k].h,rgba:images[k].rgba};
-    return { assets, colors:{}, components:[{id:'base',type:'image',x:176,y:30,props:{asset:'base'}}] };
+    return {assets:images,colors:{},components:[{id:'base',type:'image',x:0,y:0,props:{asset:'base'}}]};
 }
-function prepare(scene) {
-    scene.peaks=[0,0,0];
-    scene.layout=null;
+function prepare(s){
+    s.peaks=[0,0,0];
+    s.layout=null;
+    s.levelBacks=['oil','fuel'].map(name=>{
+        const img=s.pictures[name],x=name==='oil'?1470:348,y=name==='oil'?377:375;
+        return {x,y,base:sub(s.art,x,y,img.w,img.h)};
+    });
+    for (const [side,x] of [['left',126],['right',1488]]) {
+        const pic=s.pictures[side];
+        s[side+'BG']=sub(s.art,x,65,pic.w,pic.h);
+    }
 }
-function section(s,id,x,y,w,h,key,fn){
-    s.patch(id,{x:176+x,y:30+y,w,h},key,fn);
+
+function synced(s,key,x,y,w,h,stamp,draw){
+    s.patch(key,{x,y,w,h},stamp,draw);
 }
-// Use the original offline glyphs, including narrower 1, for both columns.
+
+// Only live primitives need coordinates. Backgrounds are whole native v34
+// captures. Do not pass them through a scaled canvas or substitute theme fonts.
+function live(layer){
+    const pts=list=>list.map(([x,y])=>[px(x),px(y)]);
+    return {
+        canvas:layer, w:layer.w/ratio,h:layer.h/ratio,
+        blit:(p,x,y)=>layer.blit(p,px(x),px(y)),
+        fillRect:(x,y,w,h,k)=>layer.fillRect(px(x),px(y),px(w),px(h),k),
+        circle:(x,y,r,k)=>layer.circle(px(x),px(y),px(r),k),
+        quad:(points,k)=>layer.quad(pts(points),k),
+        convex:(points,k)=>layer.convex(pts(points),k),
+        line:(x,y,x2,y2,d,k)=>layer.line(px(x),px(y),px(x2),px(y2),px(d),k),
+        roundRect:(x,y,w,h,r,k)=>layer.roundRect(px(x),px(y),px(w),px(h),px(r),k),
+        strokeRoundRect:(x,y,w,h,r,d,k)=>layer.strokeRoundRect(px(x),px(y),px(w),px(h),px(r),px(d),k),
+        polyline:(points,d,k)=>layer.polyline(pts(points),px(d),k)
+    };
+}
+function text(cv,value,x,y,h,colour,align,width){
+    return kitText(cv.canvas,value,px(x),px(y),px(h),colour,align,px(width));
+}
+function section(s,id,x,y,w,h,stamp,draw){
+    synced(s,id,px(x),px(y),px(w),px(h),stamp,layer=>draw(live(layer)));
+}
 function digits(cv,pictures,str,right,y,small) {
-    let x=right;
+    let edge=right;
     for(let j=str.length-1;j>=0;j--){
         const pic=pictures[(small?'small':'big')+str[j]];
         if(pic){
-            x-=pic.w;
-            cv.blit(pic,x,y);
+            cv.blit(pic,Math.round(edge-pic.w),y);
+            edge-=pic.w+(small?6:8);
         }else{
-            x-=45;
-            cv.fillRect(x,y+22,42,7,white);
+            cv.fillRect(edge-45,y+25,40,6,white);
+            edge-=56;
         }
-        x-=small?5:7;
     }
 }
 function gear(i) {
@@ -54,92 +88,143 @@ function gear(i) {
     const p=['S','M'].includes(i.program)?i.program:'D';
     return p==='M' ? n||'--' : n+p;
 }
-function arrow(cv,x,y,left){
-    const dir=left?-1:1;
-    cv.convex([[x+dir*18,y],[x-dir*3,y-17],[x-dir*3,y+17]],green);
-    cv.fillRect(x+(left?0:-18),y-8,18,16,green);
+// The preview's dial paths are in photo coordinates, separate from the BC SVG.
+const speedPath = [[57,257,347],[214,169,257],[224,164,251],[231,162,247],[242,165,245],[255,171,246],[268,179,253],[487,307,368],[494,313,373]];
+const rpmPath = [[57,1384,1474],[219,1477,1568],[232,1484,1573],[245,1491,1570],[258,1495,1563],[274,1491,1554],[493,1358,1422]];
+const speedTicks = [493,441,389,337,285,232,182,133,84];
+const gaugeScale = 1920/1687.5;
+function speedY(value){
+    const q=clamp(Math.min(5,value/30)+Math.max(0,value-150)/60,0,8);
+    const j=Math.min(7,Math.floor(q));
+    return speedTicks[j]+(speedTicks[j+1]-speedTicks[j])*(q-j);
 }
-// Only transmit the rows between old and new gauge tips on subsequent frames.
-function rail(s,left,f,marker) {
-    const key=left?'left':'right',src=s.pictures[key],x=left?105:1264,y=left?55:54;
-    const top=Math.round((left?X(493-409*f):X(494-411*f))-y);
-    const m=finite(marker)?Math.round(X(493-409*marker)-y):null;
+// Only transmit the rows crossed by the moving tip and the cruise marker.
+function rail(s,left,position,marker) {
+    const key=left?'left':'right', src=s.pictures[key], x=left?126:1488, y=65;
+    const top=Math.round(position*gaugeScale)-y;
+    const m=finite(marker)?Math.round(speedY(marker)*gaugeScale)-y:null;
     const state=s[key+'State'];
     if(state&&state.top===top&&state.m===m)return;
-    const a=state?Math.max(0,Math.min(top,state.top,m===state.m?top:m||top,m===state.m?top:state.m||top)-8):0;
-    const b=state?Math.min(src.h,Math.max(top,state.top,m===state.m?top:m||top,m===state.m?top:state.m||top)+9):src.h;
-    const bg=s[key+'BG'] || (s[key+'BG']=sub(s.art,176+x,30+y,src.w,src.h));
-    const patch=sub(bg,0,a,src.w,b-a);
-    const cut=Math.max(0,Math.min(b-a,top-a+4));
+    const rows=[top];
+    if(state) {
+        rows.push(state.top);
+        if(state.m!==m){
+            if(m!==null)rows.push(m);
+            if(state.m!==null)rows.push(state.m);
+        }
+    }
+    const a=state?Math.max(0,Math.min(...rows)-8):0;
+    const b=state?Math.min(src.h,Math.max(...rows)+9):src.h;
+    const bg=s[key+'BG'];
+    // The long rails cross the BC background and oil / fuel rectangles.
+    // Keep their live pixels outside the painted strip, even after a page change.
+    const patch=sub(s.art,x,y+a,src.w,b-a);
     const bytes=src.w*4;
-    if(cut<b-a)patch.d.set(src.d.subarray((a+cut)*bytes,b*bytes),cut*bytes);
+    const tips=[];
+    for(let row=a;row<b;row++){
+        // All coloured pixels on a row belong to a single continuous rail.
+        const offset=row*bytes;
+        let start=0,end=bytes;
+        while(start<end&&!src.d[offset+start+3])start+=4;
+        while(end>start&&!src.d[offset+end-1])end-=4;
+        if(start<end)patch.d.set(bg.d.subarray(offset+start,offset+end),(row-a)*bytes+start);
+        for(const old of s[key+'Tips']||[]){
+            if(Math.abs(row-old.row)>7)continue;
+            if(old.x>=old.end)continue;
+            patch.d.set(bg.d.subarray(offset+old.x,offset+old.end),(row-a)*bytes+old.x);
+        }
+    }
+    const start=Math.max(a,top+5);
+    if(start<b)patch.blit(sub(src,0,start,src.w,b-start),0,start-a);
     function tip(at,colour,small){
-        const v=at+y, below=v>165;
-        const edge=left?(below?164+(v-165)*.59:164+(165-v)*.56):(below?1491-(v-165)*.60:1491-(165-v)*.55);
-        const u=edge-x, sl=(left===below?1:-1)*2;
-        const l=left?u-2:u-(small?34:50), r=left?u+(small?32:50):u+1;
-        const middle=at-a;
-        patch.quad([[l-sl-2,middle-5],[r-sl+2,middle-5],[r+sl+2,middle+5],[l+sl-2,middle+5]],'#030409');
-        patch.quad([[l-sl,middle-3],[r-sl,middle-3],[r+sl,middle+3],[l+sl,middle+3]],colour);
+        const v=(at+y)/gaugeScale, points=left?speedPath:rpmPath;
+        let j=1;
+        while(j<points.length-1&&v>points[j][0])j++;
+        const lo=points[j-1],hi=points[j],t=(v-lo[0])/(hi[0]-lo[0]);
+        const edge=n=>(lo[n]+(hi[n]-lo[n])*t)*gaugeScale-x;
+        const sl=(left===(v<232)?-1:1)*2;
+        const l=edge(1)-(left?2:4), r=small?l+36:edge(2)+(left?6:1);
+        tips.push({row:at,x:Math.max(0,Math.floor(l-6))*4,end:Math.min(src.w,Math.ceil(r+6))*4});
+        const mid=at-a;
+        patch.convex([[l-sl-2,mid-6],[r-sl+2,mid-6],[r+sl+2,mid+6],[l+sl-2,mid+6]],'#030409');
+        patch.convex([[l-sl,mid-3],[r-sl,mid-3],[r+sl,mid+3],[l+sl,mid+3]],colour);
     }
     tip(top,white,false);
     if(m!==null)tip(m,marker>0?green:white,true);
-    const rect={x:x+176,y:y+a+30,w:src.w,h:b-a};
+    const rect={x,y:y+a,w:src.w,h:b-a};
     for(let row=0;row<rect.h;row++)s.art.d.set(patch.d.subarray(row*bytes,(row+1)*bytes),((rect.y+row)*1920+rect.x)*4);
     s.regions.push({rect,bytes:Buffer.from(patch.d.buffer)});
+    s[key+'Tips']=tips;
     s[key+'State']={top,m};
 }
-function speedFraction(v){return fraction((Math.min(5,v/30)+Math.max(0,v-150)/60)/8);}
 function fill(s,k,x,y,f) {
     const p=s.pictures[k],h=Math.round(p.h*fraction(f));
-    section(s,k,x,y,p.w,p.h,h,cv=>{
-        for(let row=p.h-h;row<p.h;row++){
-            if(k==='leftHeel'||k==='rightHeel'){
-                const left=k==='leftHeel', centre=left?24+.60*row:66-.60*row;
-                const x=Math.max(0,Math.round(centre-23)),end=Math.min(p.w,Math.ceil(centre+23));
-                if(end>x)cv.d.set(p.d.subarray((row*p.w+x)*4,(row*p.w+end)*4),(row*p.w+x)*4);
-                continue;
-            }
-            const centre=k==='fuel'?15+.632*row:95-.632*row;
-            const left=Math.max(0,Math.floor(centre-10)), right=Math.min(p.w,Math.ceil(centre+10));
-            const a=(row*p.w+left)*4,b=(row*p.w+right)*4;
-            if(b>a)cv.d.set(p.d.subarray(a,b),a);
-        }
+    synced(s,k,px(x),px(y),p.w,p.h,h,cv=>{
+        if(h)cv.blit(sub(p,0,p.h-h,p.w,h),0,p.h-h);
     });
+}
+// Original v34 outlines for changing digits. Static captions use the same
+// offline type as the preview; live song/road names still use the HU font.
+function caption(cv,s,key,x,y,align){
+    const label=s.pictures['label'+key];
+    if(!label)return false;
+    const left=x-(align==='right'?label.w:align==='left'?0:label.w/2);
+    cv.blit(label,Math.round(left),Math.round(y-label.h/2));
+    return true;
+}
+function numberFace(cv,s,str,x,y,width,height,align){
+    const letters=String(str).split('');
+    const advance=c=>({'.':33,':':44,'+':78,'-':83,'1':74}[c]||110);
+    const total=letters.reduce((v,c)=>v+advance(c),-8);
+    const scale=width/total;
+    let at=x-(align==='right'?width:align==='left'?0:width/2);
+    for(const c of letters){
+        const icon=s.pictures['face'+c];
+        if(icon){
+            const w=Math.max(1,Math.round((c==='1'?86:100)*scale));
+            scaleImage(cv,icon,Math.round(at),Math.round(y),w,Math.round(height));
+        }
+        at+=scale*advance(c);
+    }
+}
+function scaledWidth(value,height){
+    return String(value).split('').reduce((a,c)=>a+(c==='1'?16:c==='.'?8:24),0)*height/24;
+}
+function scaledNumber(cv,s,str,x,y,height,align){
+    const w=scaledWidth(str,height);
+    numberFace(cv,s,str,x,y,w,height,align);
+    return w;
 }
 function cluster(s,i,wide,v,cruise){
     const offset=wide?-47:0;
     const unit=504+offset;
     const mode=gear(i),set=cruise.c&&finite(cruise.speed)&&cruise.speed>0?cruise.speed:null;
     section(s,'velocity',unit-138,210,245,151,JSON.stringify([v,set,cruise.active,cruise.acc,!!cruise.c,cruise.c&&cruise.c.lim]),cv=>{
-        digits(cv,s.pictures,String(v===null?'--':v),163,9,false);
-        text(cv,'km/h',138,88,23,'#dbefff','center',98);
+        digits(cv.canvas,s.pictures,String(v===null?'--':v),Math.round((742.5-(wide?66:0))*1920/2250)-px(unit-138),Math.round((533-225)*1920/2250)-px(210),false);
+
         if(!cruise.c)return;
         const ink=cruise.active?green:'#a3b2bc';
         if(set)text(cv,String(set),174,42,26,ink,'left',65);
-        if(cruise.c.lim)text(cv,'LIM',138,138,23,ink);
-        else {
-            if(cruise.acc){
-                cv.strokeRoundRect(108,98,29,18,5,3,ink);
-                cv.line(111,106,134,106,3,ink);
+        const kind=cruise.c.lim?'lim':cruise.acc?'acc':'cc';
+        const dial=s.pictures[kind+'Dial'];
+        if(dial){
+            const icon=sub(dial,0,0,dial.w,dial.h);
+            const tint=cruise.active?[202,255,112]:[155,169,190];
+            for(let j=0;j<icon.d.length;j+=4)if(icon.d[j+3]){
+                icon.d[j]=tint[0];icon.d[j+1]=tint[1];icon.d[j+2]=tint[2];
             }
-            cv.arc(148,127,14,17,150,385,ink);
-            cv.line(148,127,141,116,3,ink);
+            cv.blit(icon,104,95);
         }
     });
     const cx=wide?1283:1203;
     section(s,'gear',cx-120,209,165,61,mode,cv=>{
         const main=mode.slice(-1),prefix=mode.slice(0,-1);
-        const image=s.pictures['big'+main];
-        if(image)cv.blit(image,Math.round(120-image.w/2),11);
+        const image=main==='1'&&s.pictures.manualOne||s.pictures['big'+main];
+        const anchor=(1691+(wide?113:0))*1920/2250-px(cx-120);
+        if(image)cv.canvas.blit(image,Math.round(anchor-image.w/2),Math.round((535-225)*1920/2250)-px(209));
         else text(cv,'--',120,55,43);
-        if(prefix&&prefix!=='-')digits(cv,s.pictures,prefix,76-12,13,true);
+        if(prefix&&prefix!=='-')digits(cv.canvas,s.pictures,prefix,Math.round(anchor-62*1920/2250),Math.round((538-225)*1920/2250)-px(209),true);
     });
-}
-function rectBar(cv,x,y,w,n,colour) {
-    cv.fillRect(x,y,w,8,'#27436b');
-    const len=Math.round(fraction(n)*w);
-    if(len)cv.fillRect(x,y,len,8,colour);
 }
 function status(s,i,get) {
     const t=i.trackData||{}, clock=t.clock||i.clock;
@@ -148,26 +233,31 @@ function status(s,i,get) {
     const mode=get('modeTag')===false?'':i.modeName||LABEL[i.modeKey]||'';
     const speedLimit=i.limitSign;
     const msa=i.msa&&i.msa.icon;
-    section(s,'status',12,484,1550,105,JSON.stringify([time,i.range,mode,i.modeKey,outside,b,msa,speedLimit]),cv=>{
-        const whiteText=(str,x,size,cap)=>text(cv,str,x,87,size,white,'left',cap);
-        whiteText(time?pad(get('clock24')===false?time.h%12||12:time.h)+':'+pad(time.m):'--:--',42,30,143);
-        whiteText(fmt(i.range)+' km',332,30,141);
-        const badge=s.pictures['mode'+i.modeKey];
-        if(mode&&badge)cv.blit(badge,643,36);
-        else if(mode)text(cv,mode,804,79,27,white,'center',294);
-        whiteText((outside>0?'+':'')+fmt(outside,1)+' °C',1414,28,134);
+    section(s,'status',12,474,1588,115,JSON.stringify([time,i.range,mode,i.modeKey,outside,b,msa,speedLimit,s.layout]),cv=>{
+        const xTime=75;
+        const hh=time?(get('clock24')===false?time.h%12||12:time.h):null;
+        numberFace(cv,s,time?pad(hh)+':'+pad(time.m):'--:--',xTime,46,97,21,'left');
+
+        const distance=fmt(i.range),width=distance.length<=2?45:distance.length*20;
+        numberFace(cv,s,distance,337,45,width,21,'left');
+        caption(cv,s,'km',339+width,55,'left');
+        const modePic=s.pictures['mode'+i.modeKey];
+        if(mode&&modePic)cv.canvas.blit(modePic,755-px(12),594-px(474));
+        else if(mode)text(cv,mode,804,77,27,white,'center',294);
+        const temp=(outside>0?'+':'')+fmt(outside,1);
+        numberFace(cv,s,temp,1436,49,98,21,'left');
+        caption(cv,s,'°C',1537,59,'left');
         if(finite(speedLimit)&&speedLimit>0){
-            cv.blit(s.pictures.limit,486,-2);
-            text(cv,String(Math.round(speedLimit)),522,45,30,'#131521','center',51);
+            cv.canvas.blit(s.pictures.limit,584-px(12),580-px(474));
+            text(cv,String(Math.round(speedLimit)),522,55,speedLimit>=100?25:33,'#121217','center',54);
         }
         if(msa){
-            cv.blit(s.pictures.msaLamp,1160,-16);
-            if(msa!=='active')cv.line(1183,58,1236,3,4,white);
+            cv.canvas.blit(msa==='active'?s.pictures.msaLamp:s.pictures.msaBlocked,1404+(s.layout!=='closed'?96:0)-px(12),583-px(474));
         }
-        if(b.showAutoHold)text(cv,'AUTO H',48,15,14,green,'center',85);
+        if(b.showAutoHold)cv.canvas.blit(s.pictures.holdLamp,25-px(12),574-px(474));
     });
     section(s,'parking',10,423,96,61,b.showParkingBrake,cv=>{
-        if(b.showParkingBrake)cv.blit(s.pictures.epbLamp,-3,-21);
+        if(b.showParkingBrake)cv.canvas.blit(s.pictures.epbLamp,36-px(10),518-px(423));
     });
     const max=i.rpmMax||get('rpmMax')||8000;
     const end=i.shiftPoint||get('shiftPoint')||get('redline')||max-500;
@@ -175,33 +265,46 @@ function status(s,i,get) {
     const count=get('shiftLights')!==false&&finite(i.rpm)?clamp(Math.ceil((i.rpm-start)*8/(end-start)),0,8):0;
     const blink=count===8&&get('shiftFlash')!==false&&Math.floor(Date.now()/200)%2===1;
     section(s,'indicators',300,2,1040,53,[count,blink,turns.left,turns.right].join('/'),cv=>{
-        if(turns.left)arrow(cv,396,30,true);
-        if(turns.right)arrow(cv,643,30,false);
-        if(!blink)for(let n=0;n<count;n++)for(const dir of [1,-1]){
-            const x=520-dir*(481-40*n);
-            cv.quad([[x,6],[x+38,6],[x+30,27],[x-8,27]],n>=6||count===8?red:'#ffda39');
+        if(turns.left)cv.canvas.blit(s.pictures.turnLeft,696-px(300),25-px(2));
+        if(turns.right)cv.canvas.blit(s.pictures.turnRight,1195-px(300),25-px(2));
+        if(count)for(let n=0;n<8;n++)for(const dir of [1,-1]){
+            const x=Math.round(X(464+(dir===1?0:1382)+57*n*dir))-300;
+            const pic=s.pictures[blink||n>=count?'shiftOff':n===6||count===8?'shiftRed':'shiftGold'];
+            cv.blit(pic,dir===1?x:x-pic.w,8);
         }
     });
 }
 function route(cv,turn){
     if(!turn)return;
-    cv.roundRect(35,9,407,76,6,'#101932');
-    text(cv,turn.road||turn.say||'--',116,40,23,white,'left',305);
-    text(cv,[turn.dist,turn.unit].filter(Boolean).join(' '),116,70,22,cyan,'left',170);
-    const angle=(turn.angle||0)*Math.PI/180;
-    const dx=Math.sin(angle),dy=-Math.cos(angle),x=75,y=50;
-    cv.line(x-18*dx,y-18*dy,x+17*dx,y+17*dy,6,white);
-    cv.convex([[x+25*dx,y+25*dy],[x+5*dx+12*dy,y+5*dy-12*dx],[x+5*dx-12*dy,y+5*dy+12*dx]],white);
-}
-function assistance(cv,a){
-    if(!a)return;
-    const edges=[686,626,589,556,534],seconds=[0,1,1.4,1.8,2.2];
-    const y=h=>Y(h)-80, half=h=>X(14+(h-443)*.37);
-    for(let j=0;j<a.blocks;j++){
-        const l=edges[j+1],r=edges[j]-(j?5:0);
-        cv.quad([[239-half(l),y(l)],[239+half(l),y(l)],[239+half(r),y(r)],[239-half(r),y(r)]],'#c5ff76');
+    cv.roundRect(43,12,391,75,4,'#131d32');
+    const road=Array.from(turn.road||turn.say||'--');
+    text(cv,road.slice(0,12).join('')+(road.length>12?'…':''),121,42,23,white,'left',296);
+    text(cv,[turn.dist,turn.unit].filter(v=>v!=null).join(' '),121,74,23,white,'left',141);
+    if(finite(turn.minutes)&&turn.minutes>=0)text(cv,Math.ceil(turn.minutes)+' min',273,74,22,white,'left',108);
+    cv.quad([[402,69],[411,47],[420,69],[411,65]],white);
+    const degrees=turn.angle||0,dir=degrees>0?1:-1;
+    const angle=Math.abs(degrees)>60?0:Math.abs(degrees)*Math.PI/180;
+    const c=Math.cos(angle),sn=Math.sin(angle);
+    const path=pts=>cv.polyline(pts.map(([x,y])=>[82+dir*X(c*x-sn*y),49+X(sn*x+c*y)]),6,white);
+    if(turn.kind==='uturn'){
+        const loop=[[-17,30],[-17,-8]];
+        for(let n=1;n<=12;n++)loop.push([-17*Math.cos(n*Math.PI/12),-8-17*Math.sin(n*Math.PI/12)]);
+        path(loop.concat([[17,20]]));
+        path([[3,6],[17,21],[31,6]]);
+    }else if(Math.abs(degrees)>60){
+        path([[-15,32],[-15,-10],[26,-10]]);
+        path([[10,-26],[26,-10],[10,6]]);
+    }else{
+        path([[0,29],[0,-27]]);
+        path([[-17,-10],[0,-27],[17,-10]]);
     }
+}
+function assistance(cv,a,pictures){
+    if(!a)return;
+    // v34 road patches already include the Z4 above the distance markings.
+    if(a.blocks)cv.canvas.blit(pictures['gap'+a.blocks],892-698,262-96);
     if(a.target&&finite(a.displayGap)){
+        const edges=[686,626,589,556,534],seconds=[0,1,1.4,1.8,2.2];
         const gap=a.displayGap;
         let pos=503+31/(1+Math.max(0,gap-2.2));
         for(let n=1;n<seconds.length;n++)if(gap<=seconds[n]){
@@ -209,14 +312,16 @@ function assistance(cv,a){
             break;
         }
         pos=Math.min(654,pos);
-        const w=Math.round(30+50*(pos-503)/151),h=Math.round(w*.69);
-        if(a.tracking)cv.strokeRoundRect(239-w/2-5,y(pos)-h-4,w+10,h+7,6,2,green);
-        const front=cv.frontImage;
-        if(front)scaleImage(cv,front,239-Math.floor(w/2),y(pos)-h,w,h);
+        const front=a.tracking?pictures.trackedAV:pictures.targetAV;
+        const scale=(.37+.57*(pos-503)/151)/(1.875*ratio);
+        const width=Math.round(front.w*scale),height=Math.round(front.h*scale);
+        // The rear tyres sit at the original v34 projection point.
+        scaleImage(cv,front,239-width/2,Y(pos)-80-128*scale,width,height);
         if(a.lead&&a.lead.departure)text(cv,'Lead vehicle moved',110,147,20,green,'center',204);
     }
 }
 function scaleImage(cv,p,x,y,w,h){
+    w=Math.max(1,px(w));h=Math.max(1,px(h));
     const tile=new Canvas(w,h);
     for(let j=0;j<h;j++)for(let k=0;k<w;k++){
         const src=(Math.floor(j*p.h/h)*p.w+Math.floor(k*p.w/w))*4;
@@ -225,87 +330,131 @@ function scaleImage(cv,p,x,y,w,h){
     }
     cv.blit(tile,x,y);
 }
+// Reuse the original four SVG anchors, yellow/white separators, path
+// advances and unit alignment. Only the numeric content comes from TPMS.
+function tyres(cv,s,i) {
+    ['FL','FR','RL','RR'].forEach((corner,j)=>{
+        const right=(j%2)===1;
+        const x=[927,1240,929,1237][j],y=j<2?497:724;
+        const pressure=(i.tyres||{})[corner],temp=(i.tyreTemps||{})[corner];
+        const f=i.tUnit==='F', unit=i.pUnit||'bar';
+        const field=(n,unit,upper)=>{
+            const value=fmt(n,upper&&unit==='bar'?1:0);
+            const width=upper?57:48;
+            const left=right?upper?79:78:upper?7:16;
+            const height=25;
+            numberFace(cv,s,value,X(x+left)-582,Y(y+(upper?-33:9))-80,X(width),X(height),'left');
+            const label=s.pictures['unit'+unit];
+            if(label){
+                const edge=right?74:upper?70:69;
+                const start=X(x+edge)-582;
+                cv.blit(label,start-(right?label.w/ratio:0),Y(y+(upper?-9:34))-80-28/ratio);
+            }
+        };
+        field(pressure,unit,true);
+        field(f&&finite(temp)?temp*1.8+32:temp,f?'°F':'°C',false);
+    });
+}
 function renderWidget(cv,s,id,i,values){
 
     const label=(str,x,y,w,size,color)=>text(cv,str,x,y,size||22,color||white,'center',w);
-    const simple=(n,d)=>fmt(n,d);
-    if(id==='map'&&!i.mapLive)label(i.mapStatus||'Waiting for map',237,180,410);
-    if(id==='tyres'){
-        ['FL','FR','RL','RR'].forEach((k,j)=>{
-            const x=j%2?347:126,y=j>1?275:114;
-            label(simple((i.tyres||{})[k],i.pUnit==='bar'?1:0)+' '+(i.pUnit||''),x,y,99,20);
-            const temp=(i.tyreTemps||{})[k];
-            const f=i.tUnit==='F';
-            label(fmt(f&&finite(temp)?temp*1.8+32:temp)+(f?' °F':' °C'),x,y+33,98,20);
-        });
+    if(id==='map'&&!i.mapLive){
+
+        caption(cv,s,i.mapStatus==='Map hosting unavailable'?'지도 표시 미지원':'지도 대기 중',237,180);
     }
+    if(id==='tyres')tyres(cv,s,i);
     if(id==='media'){
         const m=i.media||{};
         if(s.album)cv.blit(s.album,142,19);
-        label(m.title||i.title||'--',238,269,380,24);
-        label(m.artist||i.artist||'--',238,299,355,22,cyan);
+        const title=m.title||i.title,artist=m.artist||i.artist;
+        if(title&&!caption(cv,s,title,238,261))label(title,238,269,380,29);
+        if(!title)caption(cv,s,'재생 중인 곡 없음',238,262);
+
+        if(artist&&!caption(cv,s,artist,238,299))label(artist,238,308,355,27,'#35caff');
+        if(title&&!artist)caption(cv,s,'알 수 없는 아티스트',238,300);
         if(m.duration>0&&finite(m.position)){
-            const left=Math.max(0,Math.round(m.duration-m.position));
-            label('- '+Math.floor(left/60)+':'+pad(left%60),358,326,98,21);
-            rectBar(cv,50,337,378,m.position/m.duration,red);
+            const left=Math.max(0,Math.ceil(m.duration-m.position));
+            text(cv,'- '+Math.floor(left/60)+':'+pad(left%60),429,326,26,'#b0ddff','right',95);
+            const elapsed=Math.round(378*fraction(m.position/m.duration));
+            if(elapsed)cv.quad([[50,337],[50+elapsed,337],[50+elapsed-Math.min(elapsed,4),345],[50,345]],'#ff3311');
         }
     }
     if(id==='sport'){
         values.forEach((v,j)=>{
-            const bar=86-j*30,top=157+j*51;
-            const ratio=fraction(v/[800,700,35][j]);
-            const len=Math.round(201*ratio),x=bar+10;
-            if(len>0)cv.quad([[x,top+2],[x+len,top+2],[x+len-5,top+12],[x-5,top+12]],'#ff6742');
-            const peak=bar+8+Math.round(200*fraction(s.peaks[j]/[800,700,35][j]));
-            cv.line(peak,top+1,peak-10,top+19,4,white);
-            label(fmt(v,j===2?1:0)+' '+['Nm','PS','psi'][j],bar+271,top+18,113,23);
+            const x=X(942-42*j)-582,y=Y(558+72*j)-80;
+            const max=[600,400,2.5*14.5038][j];
+            const len=Math.round(X(267)*fraction(v/max)),start=x+17;
+            if(len>0)scaleImage(cv,s.pictures.sportFill,start-5,y,len+5,10);
+            const peak=x+15+X(260*fraction(s.peaks[j]/max));
+            cv.quad([[peak,y],[peak+5,y],[peak-5,y+18],[peak-10,y+18]],white);
+            const reading=finite(v)?fmt(Math.max(0,v),j===2?1:0):'--';
+            const w=scaledNumber(cv,s,reading,x+227,y-1,20,'left');
+            caption(cv,s,['Nm','PS','psi'][j],x+233+w,y+9,'left');
         });
     }
     if(id==='trip'){
         const d=i.driveTrip||{};
-        label('Since start',238,40,370,25);
-        label(fmt(d.average,1),82,122,78,22);
-        label(d.unit||'',405,122,96,19);
-        const fill=Math.round(224*fraction(d.fill));
-        if(fill)cv.quad([[128,109],[128+fill,109],[124+fill,117],[124,117]],white);
-        label('Total '+fmt(finite(d.totalKm)?d.totalKm:i.odoKm)+' km    /    '+fmt(d.tripKm,1)+' km',239,349,441,24);
+
+        scaledNumber(cv,s,fmt(d.average,1),99,103,17,'right');
+        if(!caption(cv,s,d.unit,375,113,'left'))label(d.unit||'',406,121,90,20);
+        const fill=Math.round(227*fraction(d.fill));
+        if(fill)cv.quad([[122,117],[128,109],[128+fill,109],[122+fill,117]],white);
+        if(fill&&fill<227)cv.line(122+fill,117,128+fill,109,2,'#00122d');
+        const total=fmt(finite(d.totalKm)?Math.floor(d.totalKm):i.odoKm);
+        const trip=fmt(d.tripKm,1);
+        const totalW=scaledWidth(total,17),tripW=scaledWidth(trip,17);
+        const left=Math.round(238-(totalW+tripW+165)/2);
+        caption(cv,s,'Total',left,341,'left');
+        scaledNumber(cv,s,total,left+47,332,17,'left');
+        const a=left+totalW+50;
+        caption(cv,s,'km',a,341,'left');
+
+        cv.blit(s.pictures.tripArrow,a+43,328);
+        scaledNumber(cv,s,trip,a+91,332,17,'left');
+        caption(cv,s,'km',a+94+tripW,341,'left');
     }
     if(id==='assisted'){
-        cv.frontImage=s.pictures.targetAV;
-        assistance(cv,i.assisted);
+        assistance(cv,i.assisted,s.pictures);
     }
     if(id==='gmeter'){
         const g=i.gMeter||{},k=g.scale||1;
-        const x=239,y=189;
-        const peak=g.peaks||[];
-        [[x,94],[x+118,y+7],[x,293],[x-118,y+7]].forEach(([a,b],n)=>label(fmt(peak[n],2),a,b,78,20));
-        label(k.toFixed(1)+' G',336,331,83,17);
+        const x=239,y=189, peaks=g.peaks||[];
+        [[x,y-122],[x+149,y],[x,y+122],[x-149,y]].forEach(([u,v],j)=>{
+            numberFace(cv,s,fmt(peaks[j],2),u,v-9,61,18);
+        });
+        caption(cv,s,k.toFixed(1)+' G',336,326);
         if(finite(g.x)&&finite(g.y)){
             const radii=g.radii||[];
-            const pts=radii.map((d,j)=>[x+102*d*Math.cos(j*2*Math.PI/radii.length)/k,y+102*d*Math.sin(j*2*Math.PI/radii.length)/k]);
-            if(pts.length>1)cv.polyline(pts.concat([pts[0]]),2,'#ff8986');
-            const dx=x+clamp(g.x/k,-1,1)*87,dy=y+clamp(g.y/k,-1,1)*87;
-            cv.line(dx-12,dy,dx+12,dy,2,white);
-            cv.line(dx,dy-12,dx,dy+12,2,white);
+            const pts=radii.map((d,j)=>[x+103*d*Math.cos(j*2*Math.PI/radii.length)/k,y+103*d*Math.sin(j*2*Math.PI/radii.length)/k]);
+            if(pts.length>1)cv.polyline(pts.concat([pts[0]]),2.6,'#ff9190');
+            const factor=103/Math.max(k,Math.hypot(g.x,g.y));
+            const dx=x+g.x*factor,dy=y+g.y*factor;
+            cv.line(dx-16,dy,dx+16,dy,5,'#001335');
+            cv.line(dx,dy-16,dx,dy+16,5,'#001335');
+            cv.line(dx-16,dy,dx+16,dy,3,white);
+            cv.line(dx,dy-16,dx,dy+16,3,white);
             cv.circle(dx,dy,6,white);
         }
     }
     if(id==='setup'){
         values.rows.forEach((row,j)=>{
-            const y=105+j*55.5;
-            text(cv,row,150,y,23,white,'left',256);
-            const n=values.counts[j],w=232/n;
-            for(let b=0;b<n;b++)cv.fillRect(151+w*b,y+8,w-6,6,b<values.levels[j]?cyan:'#587295');
+            const y=Y(478+j*78)-80,x=X(960)-582;
+            if(!caption(cv,s,row,x+48,y-2,'left'))text(cv,row,x+50,y+7,24,white,'left',243);
+            for(let k=0;k<values.counts[j];k++){
+                const ink=values.levels[j]===k+1?'Red':values.levels[j]?'Lit':'Low';
+                cv.blit(s.pictures['setup'+ink.toLowerCase()],x+X(64+88*k),y+10);
+            }
         });
     }
     if(id==='temps'){
         values.forEach((r,j)=>{
-            const x=122,y=98+62.5*j,at=x+224*r.fraction;
+            const x=X(990)-582,y=Y(475+88*j)-80,at=x+X(312*r.fraction);
             if(r.value!==null){
-                cv.fillRect(x,y+7,Math.round(at-x),4,white);
-                cv.line(at-5,y+16,at+4,y,3,white);
+                if(at>x)cv.quad([[x+2,y+7],[at+2,y+7],[at,y+11],[x,y+11]],white);
+                cv.convex([[at-5,y+17],[at,y+11],[at+5,y+17]],white);
             }
-            label(fmt(r.value),388,y+8,69,24);
+            const k=fmt(r.value);
+            numberFace(cv,s,k,x+X(398),y-21,k.length*13,15,'right');
         });
     }
     if(['assisted','map'].includes(id))route(cv,i.route&&i.route.active&&i.route.turn);
@@ -334,23 +483,28 @@ function fade(dst,old,alpha){
 function body(s,i,get,v,cruise){
     const page=get('info')===false?'default':s.page;
     const wide=page!=='default';
-    const key=wide?'open':'closed',now=Date.now();
-    // Restore the empty panel before caching new speed/gear cutouts.
-    if(s.layout!==key){
+    const key=wide?page:'closed',now=Date.now();
+    const changed=s.layout!==key;
+    if(changed){
+        const before=s.layout;
+        if(wide&&before&&before!=='closed')s.fade={prev:sub(s.art,681,96,624,444),at:now};
+        else s.fade=null;
         s.layout=key;
-        // The default and expanded backgrounds extend around the two small gauges.
-        // Repaint their live fills after the background, even with unchanged data.
-        delete s.cache.fuel;
-        delete s.cache.oil;
+        delete s.cache.widget;
         delete s.cache.velocity;
         delete s.cache.gear;
-        delete s.cache.widget;
-        section(s,'layout',278,79,1090,370,key,cv=>{
-            if(wide)cv.blit(s.pictures.panel,-32,0);
+        // Original fixed BC surfaces. The HUD itself is never resampled.
+        const background=s.pictures[page==='map'||page==='assisted'?page:'wide'];
+        for(const r of s.levelBacks)s.art.blit(r.base,r.x,r.y);
+        synced(s,'layout',315,78,1330,524,key,cv=>{
+            // The map has a transparent opening for the live navigation surface.
+            // Copy alpha too, otherwise the default face shows through the opening.
+            if(wide)cv.d.set(background.d);
         });
-        s.fade=null;
-    } else if(wide&&page!==s.activePage){
-        s.fade={prev:sub(s.art,744,110,519,370),at:now};
+        // Overlapping fuel and oil cutouts use this page as their backing.
+        delete s.cache.oil;
+        delete s.cache.fuel;
+        s.leftState=s.rightState=null;
     }
     s.activePage=page;
     if(wide){
@@ -368,11 +522,11 @@ function body(s,i,get,v,cruise){
         const mix=s.fade?fraction((now-s.fade.at)/260):1;
         const turn=i.route&&i.route.active&&i.route.turn;
         const stamp=JSON.stringify([page,values,page==='sport'&&s.peaks,(page==='map'||page==='assisted')&&turn,mix]);
-        section(s,'widget',568,80,519,370,stamp,cv=>{
-            if(s.pictures[page])cv.blit(s.pictures[page],0,0);
-            const content=sub(cv,14,0,475,370);
-            renderWidget(content,s,page,i,values);
-            cv.blit(content,14,0);
+        synced(s,'widget',681,96,624,444,stamp,cv=>{
+            if(page!=='assisted'&&page!=='map')cv.blit(s.pictures[page],0,0);
+            const layer=sub(cv,17,0,570,444);
+            renderWidget(live(layer),s,page,i,values);
+            cv.blit(layer,17,0);
             if(mix<1)fade(cv,s.fade.prev,mix);
         });
         if(mix===1)s.fade=null;
@@ -380,7 +534,7 @@ function body(s,i,get,v,cruise){
     cluster(s,i,wide,v,cruise);
 }
 function draw(s,i) {
-    const get=s.get, max=i.rpmMax||get('rpmMax')||8000;
+    const get=s.get;
     const v=finite(i.speed)&&i.speed>=0?Math.min(999,Math.round(i.speed*(1+(get('speedCal')||0)/100))):null;
     const cruise=i.assisted||{};
     // M Track owns the drive session, including ignition resets and theme switches.
@@ -390,14 +544,26 @@ function draw(s,i) {
     } else {
         contents(i,'sport').forEach((n,k)=>{if(finite(n))s.peaks[k]=Math.max(n,s.peaks[k]);});
     }
-    const rev=fraction(i.rpm/max);
-    rail(s,true,speedFraction(v||0),cruise.active&&cruise.speed>0?speedFraction(cruise.speed):null);
-    rail(s,false,rev,null);
+    // The fixed dial is graduated in thousands, independent of the shift profile.
+    const rev=fraction(i.rpm/8000);
+    const lit=Math.round(rev*8);
+    if(s.lit!==lit) {
+        // The original face brightens the closest RPM digit.
+        for(const step of [s.lit,lit]){
+            if(step===undefined)continue;
+            const x=Math.round([1437,1475,1501,1531,1560,1586,1567,1538,1509][step]*gaugeScale)-2;
+            const y=Math.round([484,431,378,326,274,220,171,121,72][step]*gaugeScale)-2;
+            synced(s,'tick'+step,x,y,36,29,step===lit,cv=>{
+                if(step===lit)cv.blit(s.pictures['lit'+step],0,0);
+            });
+        }
+        s.lit=lit;
+    }
     body(s,i,get,v,cruise);
     fill(s,'fuel',290,313,finite(i.fuel)?i.fuel/(get('tankLitres')||83):0);
-    fill(s,'oil',1242,314,finite(i.oil)?(i.oil-50)/100:0);
-    fill(s,'leftHeel',226,365,v>0?1:0);
-    fill(s,'rightHeel',1230,370,i.rpm>0?1:0);
+    fill(s,'oil',1225,314,finite(i.oil)?(i.oil-50)/100:0);
+    rail(s,true,speedY(v||0),cruise.active&&cruise.speed>0?cruise.speed:null);
+    rail(s,false,494-411*rev,null);
     status(s,i,get);
 }
-module.exports={id:'id8-m',name:'ID8 M',pages,names,mapRect,prepare,draw,values:()=>({}),data};
+module.exports={id:'id8-m',name:'ID8 M',view,pages,names,mapRect,prepare,draw,values:()=>({}),data};

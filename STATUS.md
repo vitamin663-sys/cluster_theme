@@ -1,3 +1,7 @@
+Jan 2 2027 (0.29.1, ID8 M, bench only)
+
+Use the complete 1920 x 720 surface at the v34 aspect ratio, realign both gauge tips and fills with the original ticks, and restore the v34 status symbols, numbers and widget layers. Assisted View places the four ACC gap settings behind the Z4 and restores the moving lead vehicle from v34. Check the new composition on the G29.
+
 Jan 1 2027 (0.29.0, ID8 M, bench only)
 
 Driving-mode routing and ten configurable BC pages. New native scene with local art and shared signals. Factory remains the default. See README.md for vehicle checks.

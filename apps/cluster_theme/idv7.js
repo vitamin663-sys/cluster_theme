@@ -27,8 +27,9 @@ function text(cv, value, x, y, size, col, align, width, font) {
     cv.text(str, x, y, size, col || '#f4f6fa', opts);
 }
 // Keep the BMW warning strip and the lamp areas outside the custom artwork.
-const box = { x: 176, y: 0, w: 1600, h: 660 };
-function shader(bars) {
+const defaultBox = { x: 176, y: 0, w: 1600, h: 660 };
+function shader(bars, view) {
+    const box = view ? view.panel : defaultBox;
     const lines = ['precision highp float;', 'varying vec2 v_uv;', 'uniform sampler2D u_art;',
         'uniform vec4 u_map;', 'uniform float u_a;', 'uniform vec4 u_light;'];
     for (let i = 0; i < bars.length; i += 4) lines.push('uniform vec4 u_b' + (i / 4) + ';');
@@ -39,9 +40,19 @@ function shader(bars) {
         if (b.track) lines.push('rgb=' + color(b.track) + ';');
         lines.push('if(p.y>=' + (b.y+b.h) + '.-' + f + '*' + b.h + '.)rgb=' + color(b.fill) + ';}');
     });
-    lines.push('vec4 a=texture2D(u_art,v_uv); rgb=mix(rgb,a.rgb,a.a);',
+    if (view) {
+        const a = view.source;
+        lines.push('vec2 uv = (vec2('+a.x+'.,'+a.y+'.) + v_uv * vec2('+a.w+'.,'+a.h+'.)) / vec2(1920.,720.);');
+    }
+    lines.push('vec4 a=texture2D(u_art,'+(view?'uv':'v_uv')+'); rgb=mix(rgb,a.rgb,a.a);',
         'vec2 inside=step(u_map.xy,v_uv)-step(u_map.zw,v_uv);',
-        'vec2 panel=v_uv*vec2('+box.w+'.,'+box.h+'.)+vec2('+box.x+'.,'+box.y+'.);',
+        'vec2 panel=v_uv*vec2('+box.w+'.,'+box.h+'.)+vec2('+box.x+'.,'+box.y+'.);');
+    if(view) {
+        // The host supplies the moving map underneath the live BC texture.
+        lines.push('vec2 edge=min(v_uv-u_map.xy,u_map.zw-v_uv)*vec2('+box.w+'.,'+box.h+'.);',
+            'inside *= smoothstep(vec2(0.),vec2(75.,33.),edge);');
+    }
+    lines.push(
         'if(u_light.z>0.5 && panel.x>=690. && panel.x<1280. && panel.y>=584.){gl_FragColor=vec4(0.);return;}',
         'gl_FragColor=vec4(rgb*u_light.x,u_a*u_light.y*(1.-inside.x*inside.y)); }');
     return lines.join('\n');
@@ -80,7 +91,8 @@ class Scene {
         this.refresh(true);
         adapter.prepare(this);
         theme.components.forEach(c => { if (c.type === 'image' && !c.conditional) delete pic[c.props.asset]; });
-        this.fs = shader(this.bars);
+        this.box = adapter.view ? adapter.view.panel : defaultBox;
+        this.fs = shader(this.bars, adapter.view);
     }
     refresh(first) {
         const raw = (this.get('bcWidgets') || {})[this.adapter.id] || {};
@@ -131,7 +143,7 @@ class Scene {
         this.cr = cr;
         const a = this.asset = cr.asset({target:'panel', w:1920, h:720, format:'rgba8', sampling:'bilinear'});
         if (!a || !cr.pixels(a,null,Buffer.from(this.art.d.buffer))) throw Error('IDV7 texture rejected');
-        const r = this.ref = cr.effect(Object.assign({target:'panel', klass:'content', z:0, fs:this.fs},box));
+        const r = this.ref = cr.effect(Object.assign({target:'panel', klass:'content', z:0, fs:this.fs},this.box));
         if (!r) throw Error('IDV7 effect rejected');
         cr.bind(r,'u_art',a);
         this.regions = [];
@@ -146,6 +158,7 @@ class Scene {
             cr.uniform(r,k,v);
             this.sent[k] = v;
         };
+        const box = this.box;
         const [x,y,w,h] = this.mapWindow || [box.x,box.y,0,0];
         uniform('u_map',[(x-box.x)/box.w,(y-box.y)/box.h,(x+w-box.x)/box.w,(y+h-box.y)/box.h]);
         uniform('u_light',[brightness,visible ? 1 : 0,nativeBar ? 1 : 0,0]);
@@ -161,7 +174,22 @@ class Scene {
             if (h) cv.fillRect(b.x,b.y+b.h-h,b.w,h,b.fill);
         });
         cv.blit(this.art,0,0);
-        return cv;
+        const view = this.adapter.view;
+        if (!view || (view.source.x===0 && view.source.y===0 && view.source.w===cv.w && view.source.h===cv.h)) return cv;
+        const src = view.source, dst = view.panel, panel = new Canvas(1920,720);
+        // Match the panel texture's bilinear sampling at pixel centres.
+        for (let y=0; y<dst.h; y++) {
+            const sy=src.y+(y+.5)*src.h/dst.h-.5, j=Math.floor(sy), dy=sy-j;
+            for (let x=0; x<dst.w; x++) {
+                const sx=src.x+(x+.5)*src.w/dst.w-.5, k=Math.floor(sx), dx=sx-k;
+                const from=(j*cv.w+k)*4, to=((dst.y+y)*panel.w+dst.x+x)*4;
+                for (let c=0;c<4;c++) {
+                    const a=from+c, b=a+cv.w*4;
+                    panel.d[to+c]=Math.round((cv.d[a]*(1-dx)+cv.d[a+4]*dx)*(1-dy)+(cv.d[b]*(1-dx)+cv.d[b+4]*dx)*dy);
+                }
+            }
+        }
+        return panel;
     }
 }
-module.exports = { Scene, text, box, sub, put, clamp };
+module.exports = { Scene, text, box:defaultBox, sub, put, clamp };

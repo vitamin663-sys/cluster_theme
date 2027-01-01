@@ -10,6 +10,8 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 # Часть 1. По-русски
 
+0.29.1. На стоянке проверьте нижнюю строку ID8 M и положение указателей скорости и оборотов. Переключите все десять страниц BC. В Assisted View проверьте, что зелёные деления видны за Z4, а при потере сигнала автомобиль впереди исчезает.
+
 Почти ничего из этого не проверено на машине. Версию 0.2.0 запускали на машине один раз: **вся приборка погасла примерно через 1,5 с после появления слоёв**.
 Версия 0.2.1 (лёгкий шейдер лент) один раз проработала на стоящей машине около 18 с (1 декабря 2026) **и приборку не погасила**.
 Версия 0.3.0 (эта) **на машине ещё не запускалась**: в фоне больше нет окон, правая лента - спидометр, внизу блок BC (запас хода, шины, музыка / trip), на время всплывающих окон BMW слои становятся прозрачными. Этот план - её первый запуск. Всё, что написано «проверено», проверено только на стенде (макет cluster-render и программный WebGL).
@@ -237,6 +239,8 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 ---
 
 # Part 2. English
+
+0.29.1. While parked, check the ID8 M lower row and both gauge tips against the readings. Cycle all ten BC pages. In Assisted View, check that any green distance blocks sit behind the Z4 and that the lead car disappears when its signal clears.
 
 Almost nothing here is verified on the car. Version 0.2.0 was started on the car once: **it blanked the whole cluster about 1.5 s after its layers appeared**.
 Version 0.2.1 (a much lighter ribbon shader) ran once, parked, for about 18 s on Dec 1 2026 **without blanking the cluster**. Version 0.3.0 (this one) **has not been run on the
