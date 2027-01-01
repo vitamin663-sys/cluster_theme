@@ -3,6 +3,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
+const bundledPython = path.join(ROOT, '..', 'verify-python', 'python.exe');
+const PYTHON = process.env.NSK_PYTHON ||
+    (process.platform === 'win32' && fs.existsSync(bundledPython) ? bundledPython : 'python3');
 const APP = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'cluster_theme', 'app.json'), 'utf8'));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -117,4 +120,4 @@ function makeSignals() {
     return s;
 }
 
-module.exports = { ROOT, APP, sleep, waitFor, sockPath, makeLog, makeSettings, makeSignals };
+module.exports = { ROOT, PYTHON, APP, sleep, waitFor, sockPath, makeLog, makeSettings, makeSignals };

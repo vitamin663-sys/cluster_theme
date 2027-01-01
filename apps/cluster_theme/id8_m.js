@@ -2,7 +2,7 @@
 // v34 on the native 1920 x 720 cluster. The body, all BC layers and SVG
 // glyphs come from the same local original (tools/import_id8.js).
 const { Canvas } = require('./kit/canvas');
-const { text:kitText, clamp, sub, put } = require('./idv7');
+const { text:kitText, clamp, sub, put, changedBounds } = require('./idv7');
 const { powerPS } = require('./mt_decode');
 const { id8Setup } = require('./mt_setup');
 const { temperatureRows } = require('./temperatures');
@@ -25,11 +25,12 @@ const ratio=1920/1600;
 const px=v=>Math.round(v*ratio);
 function data(){
     const images=require('./id8_m_art');
-    return {lazy:true,opaqueBase:true,pages,assets:images,colors:{},components:[{id:'base',type:'image',x:0,y:0,props:{asset:'base'}}]};
+    return {lazy:true,opaqueBase:true,packedRGB:true,pages,assets:images,colors:{},components:[{id:'base',type:'image',x:0,y:0,props:{asset:'base'}}]};
 }
 function prepare(s){
     s.peaks=[0,0,0];
     s.layout=null;
+    if(s.widgets)return;
     s.levelBacks=['oil','fuel'].map(name=>{
         const img=s.pictures[name],x=name==='oil'?1470:348,y=name==='oil'?377:375;
         return {x,y,base:sub(s.art,x,y,img.w,img.h)};
@@ -103,6 +104,24 @@ function rail(s,left,position,marker) {
     const key=left?'left':'right', src=s.pictures[key], x=left?126:1488, y=65;
     const top=Math.round(position*gaugeScale)-y;
     const m=finite(marker)?Math.round(speedY(marker)*gaugeScale)-y:null;
+    if(s.widgets){
+        const makeTip=(at,small)=>{
+            const v=(at+y)/gaugeScale, points=left?speedPath:rpmPath;
+            let j=1;
+            while(j<points.length-1&&v>points[j][0])j++;
+            const lo=points[j-1],hi=points[j],t=(v-lo[0])/(hi[0]-lo[0]);
+            const edge=n=>(lo[n]+(hi[n]-lo[n])*t)*gaugeScale-x;
+            const l=edge(1)-(left?2:4), r=small?l+36:edge(2)+(left?6:1);
+            return [l,at,r-l,(left===(v<232)?-1:1)*2];
+        };
+        s.widgets.set(left?'u_left':'u_right',makeTip(top,false));
+        if(left){
+            const indicator=m===null?[0,0,0,0]:makeTip(m,true);
+            if(marker<=0)indicator[2]=-indicator[2];
+            s.widgets.set('u_cruise',indicator);
+        }
+        return;
+    }
     const state=s[key+'State'];
     if(state&&state.top===top&&state.m===m)return;
     const rows=[top];
@@ -151,14 +170,18 @@ function rail(s,left,position,marker) {
     }
     tip(top,white,false);
     if(m!==null)tip(m,marker>0?green:white,true);
-    const rect={x,y:y+a,w:src.w,h:b-a};
-    for(let row=0;row<rect.h;row++)s.art.d.set(patch.d.subarray(row*bytes,(row+1)*bytes),((rect.y+row)*1920+rect.x)*4);
-    s.regions.push({rect,bytes:Buffer.from(patch.d.buffer)});
+    const rect=changedBounds(s.art,patch,x,y+a);
+    put(s.art,patch,x,y+a);
+    if(rect)s.regions.push({rect});
     s[key+'Tips']=tips;
     s[key+'State']={top,m};
 }
 function fill(s,k,x,y,f) {
     const p=s.pictures[k],h=Math.round(p.h*fraction(f));
+    if(s.widgets){
+        s.widgets.set('u_'+k,[p.h-h,0,0,0]);
+        return;
+    }
     synced(s,k,px(x),px(y),p.w,p.h,h,cv=>{
         if(h)cv.blit(sub(p,0,p.h-h,p.w,h),0,p.h-h);
     });
@@ -173,6 +196,7 @@ function caption(cv,s,key,x,y,align){
     return true;
 }
 function numberFace(cv,s,str,x,y,width,height,align){
+    let glyph=0;
     const letters=String(str).split('');
     const advance=c=>({'.':33,':':44,'+':78,'-':83,'1':74}[c]||110);
     const total=letters.reduce((v,c)=>v+advance(c),-8);
@@ -182,7 +206,8 @@ function numberFace(cv,s,str,x,y,width,height,align){
         const icon=s.pictures['face'+c];
         if(icon){
             const w=Math.max(1,Math.round((c==='1'?86:100)*scale));
-            scaleImage(cv,icon,Math.round(at),Math.round(y),w,Math.round(height));
+            if(cv.reading)cv.reading(glyph++,c,px(Math.round(at)),px(w));
+            else scaleImage(cv,icon,Math.round(at),Math.round(y),w,Math.round(height));
         }
         at+=scale*advance(c);
     }
@@ -199,8 +224,13 @@ function cluster(s,i,wide,v,cruise){
     const offset=wide?-47:0;
     const unit=504+offset;
     const mode=gear(i),set=cruise.c&&finite(cruise.speed)&&cruise.speed>0?cruise.speed:null;
-    section(s,'velocity',unit-138,210,245,151,JSON.stringify([v,set,cruise.active,cruise.acc,!!cruise.c,cruise.c&&cruise.c.lim]),cv=>{
-        digits(cv.canvas,s.pictures,String(v===null?'--':v),Math.round((742.5-(wide?66:0))*1920/2250)-px(unit-138),Math.round((533-225)*1920/2250)-px(210),false);
+    if(s.widgets){
+        const str=String(v===null?'--':v).split('').reverse();
+        const codes=[0,1,2].map(n=>str[n]===undefined?-1:str[n]==='-'?16:Number(str[n]));
+        s.widgets.set('u_motion',codes.concat(Math.round((742.5-(wide?66:0))*1920/2250)));
+    }
+    section(s,'velocity',unit-138,210,245,151,JSON.stringify([s.widgets?null:v,set,cruise.active,cruise.acc,!!cruise.c,cruise.c&&cruise.c.lim]),cv=>{
+        if(!s.widgets)digits(cv.canvas,s.pictures,String(v===null?'--':v),Math.round((742.5-(wide?66:0))*1920/2250)-px(unit-138),Math.round((533-225)*1920/2250)-px(210),false);
 
         if(!cruise.c)return;
         const ink=cruise.active?green:'#a3b2bc';
@@ -217,7 +247,19 @@ function cluster(s,i,wide,v,cruise){
         }
     });
     const cx=wide?1283:1203;
-    section(s,'gear',cx-120,209,165,61,mode,cv=>{
+    if(s.widgets&&mode!=='--'){
+        const main=mode.slice(-1),prefix=mode.slice(0,-1);
+        const code=main==='1'?15:'0123456789PNRDS'.indexOf(main);
+        const image=main==='1'?s.pictures.manualOne:s.pictures['big'+main];
+        const anchor=(1691+(wide?113:0))*1920/2250;
+        const first=prefix.length>1?Number(prefix[0]):15;
+        const last=prefix.length?Number(prefix.slice(-1)):15;
+        s.widgets.set('u_gear',[Math.round(anchor-image.w/2),code,Math.round(anchor-62*1920/2250),16*first+last]);
+        // The missing-gear label uses the kit font. Clear its old pixels once.
+        if(!s.cache.gear||s.cache.gear.value!=='--')return;
+    }else if(s.widgets)s.widgets.set('u_gear',[0,-1,0,255]);
+    section(s,'gear',cx-120,209,165,61,s.widgets&&mode!=='--'?'':mode,cv=>{
+        if(s.widgets&&mode!=='--')return;
         const main=mode.slice(-1),prefix=mode.slice(0,-1);
         const image=main==='1'&&s.pictures.manualOne||s.pictures['big'+main];
         const anchor=(1691+(wide?113:0))*1920/2250-px(cx-120);
@@ -233,7 +275,7 @@ function status(s,i,get) {
     const mode=get('modeTag')===false?'':i.modeName||LABEL[i.modeKey]||'';
     const speedLimit=i.limitSign;
     const msa=i.msa&&i.msa.icon;
-    section(s,'status',12,474,1588,115,JSON.stringify([time,i.range,mode,i.modeKey,outside,b,msa,speedLimit,s.layout]),cv=>{
+    section(s,'status',12,474,1588,115,JSON.stringify([time&&time.h,time&&time.m,get('clock24'),fmt(i.range),mode,i.modeKey,outside>0,fmt(outside,1),b.showAutoHold,msa,speedLimit,s.layout]),cv=>{
         const xTime=75;
         const hh=time?(get('clock24')===false?time.h%12||12:time.h):null;
         numberFace(cv,s,time?pad(hh)+':'+pad(time.m):'--:--',xTime,46,97,21,'left');
@@ -264,10 +306,11 @@ function status(s,i,get) {
     const start=Math.min(i.shiftStart||get('shiftStart')||end-1400,end-300);
     const count=get('shiftLights')!==false&&finite(i.rpm)?clamp(Math.ceil((i.rpm-start)*8/(end-start)),0,8):0;
     const blink=count===8&&get('shiftFlash')!==false&&Math.floor(Date.now()/200)%2===1;
-    section(s,'indicators',300,2,1040,53,[count,blink,turns.left,turns.right].join('/'),cv=>{
+    if(s.widgets)s.widgets.set('u_shift',[count,blink?1:0,0,0]);
+    section(s,'indicators',300,2,1040,53,[s.widgets?0:count,s.widgets?false:blink,turns.left,turns.right].join('/'),cv=>{
         if(turns.left)cv.canvas.blit(s.pictures.turnLeft,696-px(300),25-px(2));
         if(turns.right)cv.canvas.blit(s.pictures.turnRight,1195-px(300),25-px(2));
-        if(count)for(let n=0;n<8;n++)for(const dir of [1,-1]){
+        if(count&&!s.widgets)for(let n=0;n<8;n++)for(const dir of [1,-1]){
             const x=Math.round(X(464+(dir===1?0:1382)+57*n*dir))-300;
             const pic=s.pictures[blink||n>=count?'shiftOff':n===6||count===8?'shiftRed':'shiftGold'];
             cv.blit(pic,dir===1?x:x-pic.w,8);
@@ -299,11 +342,7 @@ function route(cv,turn){
         path([[-17,-10],[0,-27],[17,-10]]);
     }
 }
-function assistance(cv,a,pictures){
-    if(!a)return;
-    // v34 road patches already include the Z4 above the distance markings.
-    if(a.blocks)cv.canvas.blit(pictures['gap'+a.blocks],892-698,262-96);
-    if(a.target&&finite(a.displayGap)){
+function vehicleProjection(a,pictures){
         const edges=[686,626,589,556,534],seconds=[0,1,1.4,1.8,2.2];
         const gap=a.displayGap;
         let pos=503+31/(1+Math.max(0,gap-2.2));
@@ -315,6 +354,15 @@ function assistance(cv,a,pictures){
         const front=a.tracking?pictures.trackedAV:pictures.targetAV;
         const scale=(.37+.57*(pos-503)/151)/(1.875*ratio);
         const width=Math.round(front.w*scale),height=Math.round(front.h*scale);
+
+    return {front,scale,width,height,pos};
+}
+function assistance(cv,a,pictures){
+    if(!a)return;
+    // v34 road patches already include the Z4 above the distance markings.
+    if(a.blocks)cv.canvas.blit(pictures['gap'+a.blocks],892-698,262-96);
+    if(a.target&&finite(a.displayGap)){
+        const {front,scale,width,height,pos}=vehicleProjection(a,pictures);
         // The rear tyres sit at the original v34 projection point.
         scaleImage(cv,front,239-width/2,Y(pos)-80-128*scale,width,height);
         if(a.lead&&a.lead.departure)text(cv,'Lead vehicle moved',110,147,20,green,'center',204);
@@ -343,9 +391,9 @@ function tyres(cv,s,i) {
             const width=upper?57:48;
             const left=right?upper?79:78:upper?7:16;
             const height=25;
-            numberFace(cv,s,value,X(x+left)-582,Y(y+(upper?-33:9))-80,X(width),X(height),'left');
+            if(!s.widgets||!cv)numberFace(s.widgets?s.widgets.row(j*2+(upper?0:1)):cv,s,value,X(x+left)-582,Y(y+(upper?-33:9))-80,X(width),X(height),'left');
             const label=s.pictures['unit'+unit];
-            if(label){
+            if(label&&cv){
                 const edge=right?74:upper?70:69;
                 const start=X(x+edge)-582;
                 cv.blit(label,start-(right?label.w/ratio:0),Y(y+(upper?-9:34))-80-28/ratio);
@@ -375,7 +423,7 @@ function renderWidget(cv,s,id,i,values){
         if(m.duration>0&&finite(m.position)){
             const left=Math.max(0,Math.ceil(m.duration-m.position));
             text(cv,'- '+Math.floor(left/60)+':'+pad(left%60),429,326,26,'#b0ddff','right',95);
-            const elapsed=Math.round(378*fraction(m.position/m.duration));
+            const elapsed=s.widgets?0:Math.round(378*fraction(m.position/m.duration));
             if(elapsed)cv.quad([[50,337],[50+elapsed,337],[50+elapsed-Math.min(elapsed,4),345],[50,345]],'#ff3311');
         }
     }
@@ -395,22 +443,19 @@ function renderWidget(cv,s,id,i,values){
     if(id==='trip'){
         const d=i.driveTrip||{};
 
-        scaledNumber(cv,s,fmt(d.average,1),99,103,17,'right');
+        if(!s.widgets)scaledNumber(cv,s,fmt(d.average,1),99,103,17,'right');
         if(!caption(cv,s,d.unit,375,113,'left'))label(d.unit||'',406,121,90,20);
-        const fill=Math.round(227*fraction(d.fill));
+        const fill=s.widgets?0:Math.round(227*fraction(d.fill));
         if(fill)cv.quad([[122,117],[128,109],[128+fill,109],[122+fill,117]],white);
         if(fill&&fill<227)cv.line(122+fill,117,128+fill,109,2,'#00122d');
-        const total=fmt(finite(d.totalKm)?Math.floor(d.totalKm):i.odoKm);
-        const trip=fmt(d.tripKm,1);
-        const totalW=scaledWidth(total,17),tripW=scaledWidth(trip,17);
-        const left=Math.round(238-(totalW+tripW+165)/2);
+        const {left,total,trip,totalW,tripW}=tripText(i,d);
         caption(cv,s,'Total',left,341,'left');
-        scaledNumber(cv,s,total,left+47,332,17,'left');
+        if(!s.widgets)scaledNumber(cv,s,total,left+47,332,17,'left');
         const a=left+totalW+50;
         caption(cv,s,'km',a,341,'left');
 
         cv.blit(s.pictures.tripArrow,a+43,328);
-        scaledNumber(cv,s,trip,a+91,332,17,'left');
+        if(!s.widgets)scaledNumber(cv,s,trip,a+91,332,17,'left');
         caption(cv,s,'km',a+94+tripW,341,'left');
     }
     if(id==='assisted'){
@@ -446,7 +491,7 @@ function renderWidget(cv,s,id,i,values){
             }
         });
     }
-    if(id==='temps'){
+    if(id==='temps'&&!s.widgets){
         values.forEach((r,j)=>{
             const x=X(990)-582,y=Y(475+88*j)-80,at=x+X(312*r.fraction);
             if(r.value!==null){
@@ -465,13 +510,20 @@ function contents(i,id) {
     case 'setup': return i.setupValues||id8Setup({t,mode:i.modeKey||t.mode||null});
     case 'sport': return [i.torque,powerPS(i.torque,i.rpm),finite(i.boost)?i.boost*14.5038:null];
     case 'temps': return temperatureRows(i);
-    case 'assisted': return i.assisted;
+    case 'assisted': {
+        const a=i.assisted||{};
+        return [a.blocks,a.target,a.displayGap,a.tracking,a.lead&&a.lead.departure];
+    }
     case 'tyres': return [i.tyres,i.tyreTemps,i.pUnit,i.tUnit];
     case 'media': {
         const m=i.media||{};
-        return [m.title,m.artist,i.title,i.artist,m.playing,Math.floor(m.position),m.duration];
+        return [m.title,m.artist,i.title,i.artist,m.duration,finite(m.position),
+            Math.ceil(m.duration-m.position),Math.round(378*fraction(m.position/m.duration))];
     }
-    case 'trip': return [i.driveTrip,i.odoKm];
+    case 'trip': {
+        const d=i.driveTrip||{};
+        return [fmt(d.average,1),d.unit,Math.round(227*fraction(d.fill)),Math.floor(d.totalKm),fmt(d.tripKm,1),i.odoKm];
+    }
     case 'gmeter': return i.gMeter;
     case 'map': return [i.mapLive,i.mapStatus];
     default: return null;
@@ -481,6 +533,94 @@ function contents(i,id) {
 function layoutFor(page){
     if(page==='default')return 'closed';
     return page==='map'||page==='assisted'?page:'wide';
+}
+function tripText(i,d){
+    const total=fmt(finite(d.totalKm)?Math.floor(d.totalKm):i.odoKm);
+    const trip=fmt(d.tripKm,1);
+    const totalW=scaledWidth(total,17),tripW=scaledWidth(trip,17);
+    const left=Math.round(238-(totalW+tripW+165)/2);
+    return {left,total,trip,totalW,tripW};
+}
+function liveWidget(s,i,page,values){
+    const panel=s.widgets;
+    panel.staticKey=null;
+    if(page==='tyres'){
+        panel.staticKey=[i.pUnit,i.tUnit];
+        tyres(null,s,i);
+    }
+    if(page==='temps'){
+        const positions=[];
+        values.forEach((r,j)=>{
+            const x=X(990)-582,y=Y(475+88*j)-80,at=x+X(312*r.fraction);
+            const delta=px(at+2)-px(at);
+            positions.push(r.value===null?-1:px(at)*8+delta);
+            const str=fmt(r.value);
+            numberFace(panel.row(j),s,str,x+X(398),0,str.length*13,15,'right');
+        });
+        while(positions.length<4)positions.push(-1);
+        panel.set('u_temp',positions);
+    }
+    if(page==='media'){
+        const m=i.media||{};
+        const valid=m.duration>0&&finite(m.position);
+        panel.staticKey=values.slice(0,-1);
+        const elapsed=valid?Math.round(378*fraction(m.position/m.duration)):0;
+        panel.set('u_line',[px(50+elapsed),px(50+elapsed-Math.min(elapsed,4)),elapsed,0]);
+    }
+    if(page==='trip'){
+        const d=i.driveTrip||{};
+        const {left,total,trip,totalW,tripW}=tripText(i,d);
+        const right=left+totalW+50;
+        const fill=Math.round(227*fraction(d.fill));
+        panel.staticKey=[d.unit,Math.round(left),px(left+totalW+50),px(right+94+tripW),px(right+43)];
+        panel.set('u_trip',[px(122+fill),px(128+fill),fill,0]);
+        scaledNumber(panel.row(0),s,fmt(d.average,1),99,103,17,'right');
+        scaledNumber(panel.row(1),s,total,left+47,332,17,'left');
+        scaledNumber(panel.row(2),s,trip,right+91,332,17,'left');
+    }
+    if(page==='sport'){
+        values.forEach((v,j)=>{
+            const x=X(942-42*j)-582,y=Y(558+72*j)-80;
+            const max=[600,400,2.5*14.5038][j];
+            const len=Math.round(X(267)*fraction(v/max));
+            const peak=x+15+X(260*fraction(s.peaks[j]/max));
+            const str=finite(v)?fmt(Math.max(0,v),j===2?1:0):'--';
+            const width=scaledWidth(str,20);
+            numberFace(panel.row(j),s,str,x+227,y-1,width,20,'left');
+            const top=px(y);
+            panel.set('u_row'+j,[len?px(len+5):0,px(peak),px(Math.round(x+233+width)),px(x+12)]);
+            const peakEdges=(px(peak+5)-px(peak))*1024+(px(peak)-px(peak-5))*32+px(peak)-px(peak-10);
+            panel.set('u_pos'+j,[top,px(y-1),px(Math.round(y+9-panel.atlas.units[j].h/2)),peakEdges]);
+        });
+    }
+    if(page==='assisted'){
+        const a=i.assisted||{};
+        panel.set('u_gap',[Number.isInteger(a.blocks)&&a.blocks>=1&&a.blocks<=4?a.blocks:0,a.tracking?1:0,0,0]);
+        if(a.target&&finite(a.displayGap)){
+            const {width,height,pos,scale}=vehicleProjection(a,s.pictures);
+            panel.set('u_car',[px(239-width/2),px(Y(pos)-80-128*scale),px(width),px(height)]);
+        }
+        panel.staticKey=!!(a.target&&finite(a.displayGap)&&a.lead&&a.lead.departure);
+    }
+    if(page==='gmeter'){
+        const g=i.gMeter||{},k=g.scale||1;
+        panel.staticKey=k;
+        [239,388,239,90].forEach((x,j)=>{
+            numberFace(panel.row(j),s,fmt((g.peaks||[])[j],2),x,0,61,18);
+        });
+        const valid=finite(g.x)&&finite(g.y),radii=g.radii||[];
+        const factor=valid?103/Math.max(k,Math.hypot(g.x,g.y)):0;
+        panel.set('u_dot',[valid?px(239+g.x*factor):0,valid?px(189+g.y*factor):0,valid?1:0,radii.length===32?1:0]);
+        const dx=239+g.x*factor,dy=189+g.y*factor;
+        if(valid)panel.set('u_extent',[px(dx-16)-px(dx),px(dx+16)-px(dx),px(dy-16)-px(dy),px(dy+16)-px(dy)]);
+        if(valid&&radii.length===32){
+            const pts=radii.map((d,n)=>{
+                const angle=n*2*Math.PI/radii.length;
+                return px(239+103*d*Math.cos(angle)/k)*1024+px(189+103*d*Math.sin(angle)/k);
+            });
+            panel.set('u_trace',pts);
+        }
+    }
 }
 function body(s,i,get,v,cruise){
     const page=get('info')===false?'default':s.page;
@@ -499,7 +639,7 @@ function body(s,i,get,v,cruise){
             // uploading the pixels that are already on the panel.
             s.cache.layout={bg:sub(s.art,315,78,1330,524),value:key};
         }else{
-            for(const r of s.levelBacks)s.art.blit(r.base,r.x,r.y);
+            if(!s.widgets)for(const r of s.levelBacks)s.art.blit(r.base,r.x,r.y);
             // Copy the immutable face directly, including the transparent map opening.
             s.patch('layout',{x:315,y:78,w:1330,h:524},key,()=>{},wide?s.pictures[key]:null);
         }
@@ -509,6 +649,7 @@ function body(s,i,get,v,cruise){
         s.leftState=s.rightState=null;
     }
     s.activePage=page;
+    if(s.widgets&&!wide)s.widgets.widget(page);
     if(wide){
         if(page==='media'){
             const url=i.media&&i.media.cover||'';
@@ -521,17 +662,30 @@ function body(s,i,get,v,cruise){
             s.albumURL=''; s.album=null;
         }
         const values=contents(i,page);
+        const onGPU=s.widgets && s.widgets.widget(page);
+        if(onGPU)liveWidget(s,i,page,values);
         const turn=i.route&&i.route.active&&i.route.turn;
-        const stamp=JSON.stringify([page,values,page==='sport'&&s.peaks,(page==='map'||page==='assisted')&&turn]);
+        const stamp=JSON.stringify([page,onGPU?s.widgets.staticKey:values,!onGPU&&page==='sport'&&s.peaks,(page==='map'||page==='assisted')&&turn]);
         synced(s,'widget',681,96,624,444,stamp,cv=>{
             if(page!=='assisted'&&page!=='map')cv.d.set(s.pictures[page].d);
             const layer=sub(cv,17,0,570,444);
-            renderWidget(live(layer),s,page,i,values);
+            if(!onGPU)renderWidget(live(layer),s,page,i,values);
+            else if(page==='tyres'||page==='trip'||page==='media')renderWidget(live(layer),s,page,i,values);
+            else if(page==='gmeter')caption(live(layer),s,(i.gMeter&&i.gMeter.scale||1).toFixed(1)+' G',336,326);
+            else if(page==='assisted'){
+                if(s.widgets.staticKey)text(live(layer),'Lead vehicle moved',110,147,20,green,'center',204);
+                if(turn)route(live(layer),turn);
+            }
             if(page==='map')cv.blit(layer,17,0);
             else put(cv,layer,17,0);
         });
     }
     cluster(s,i,wide,v,cruise);
+}
+function tickPosition(step) {
+    const x=Math.round([1437,1475,1501,1531,1560,1586,1567,1538,1509][step]*gaugeScale)-2;
+    const y=Math.round([484,431,378,326,274,220,171,121,72][step]*gaugeScale)-2;
+    return [x,y];
 }
 function draw(s,i) {
     const get=s.get;
@@ -545,14 +699,14 @@ function draw(s,i) {
         contents(i,'sport').forEach((n,k)=>{if(finite(n))s.peaks[k]=Math.max(n,s.peaks[k]);});
     }
     // The fixed dial is graduated in thousands, independent of the shift profile.
-    const rev=fraction(i.rpm/8000);
+    const rev=fraction((finite(i.dialRpm)?i.dialRpm:i.rpm)/8000);
     const lit=Math.round(rev*8);
-    if(s.lit!==lit) {
+    if(s.widgets)s.widgets.set('u_lit',tickPosition(lit).concat([lit,0]));
+    if(!s.widgets && s.lit!==lit) {
         // The original face brightens the closest RPM digit.
         for(const step of [s.lit,lit]){
             if(step===undefined)continue;
-            const x=Math.round([1437,1475,1501,1531,1560,1586,1567,1538,1509][step]*gaugeScale)-2;
-            const y=Math.round([484,431,378,326,274,220,171,121,72][step]*gaugeScale)-2;
+            const [x,y]=tickPosition(step);
             synced(s,'tick'+step,x,y,36,29,step===lit,cv=>{
                 if(step===lit)cv.blit(s.pictures['lit'+step],0,0);
             });
@@ -566,4 +720,4 @@ function draw(s,i) {
     rail(s,false,494-411*rev,null);
     status(s,i,get);
 }
-module.exports={id:'id8-m',name:'ID8 M',view,pages,names,mapRect,prepare,draw,values:()=>({}),data};
+module.exports={livePanel:scene=>require('./id8_live').prepare(scene),id:'id8-m',name:'ID8 M',view,pages,names,mapRect,prepare,draw,values:()=>({}),data};

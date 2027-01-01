@@ -1,3 +1,4 @@
+/* global XMLHttpRequest, window */
 /* -*- tab-width: 2; indent-tabs-mode: nil; c-basic-offset: 2 -*- /
 /* vim: set shiftwidth=2 tabstop=2 autoindent cindent expandtab: */
 /*
@@ -206,7 +207,8 @@ var JpegImage = (function jpegImage() {
         switch (successiveACState) {
         case 0: // initial state
           var rs = decodeHuffman(component.huffmanTableAC);
-          var s = rs & 15, r = rs >> 4;
+          var s = rs & 15;
+          r = rs >> 4;
           if (s === 0) {
             if (r < 15) {
               eobrun = receive(r) + (1 << r);
@@ -712,7 +714,7 @@ var JpegImage = (function jpegImage() {
                 }
               } else if ((quantizationTableSpec >> 4) === 1) { //16 bit
                 for (j = 0; j < 64; j++) {
-                  var z = dctZigZag[j];
+                  z = dctZigZag[j];
                   tableData[z] = readUint16();
                 }
               } else
@@ -850,9 +852,9 @@ var JpegImage = (function jpegImage() {
         throw new Error("only single frame JPEGs supported");
 
       // set each frame's components quantization table
-      for (var i = 0; i < frames.length; i++) {
+      for (i = 0; i < frames.length; i++) {
         var cp = frames[i].components;
-        for (var j in cp) {
+        for (j in cp) {
           cp[j].quantizationTable = quantizationTables[cp[j].quantizationIdx];
           delete cp[j].quantizationIdx;
         }
@@ -863,8 +865,8 @@ var JpegImage = (function jpegImage() {
       this.jfif = jfif;
       this.adobe = adobe;
       this.components = [];
-      for (var i = 0; i < frame.componentsOrder.length; i++) {
-        var component = frame.components[frame.componentsOrder[i]];
+      for (i = 0; i < frame.componentsOrder.length; i++) {
+        component = frame.components[frame.componentsOrder[i]];
         this.components.push({
           lines: buildComponentData(frame, component),
           scaleX: component.h / frame.maxH,
@@ -1106,7 +1108,7 @@ function decode(jpegData, userOpts = {}) {
     maxMemoryUsageInMB: 512, // Don't decode if memory footprint is more than 512MB
   };
 
-  var opts = {...defaultOpts, ...userOpts};
+  var opts = Object.assign({}, defaultOpts, userOpts);
   var arr = new Uint8Array(jpegData);
   var decoder = new JpegImage();
   decoder.opts = opts;

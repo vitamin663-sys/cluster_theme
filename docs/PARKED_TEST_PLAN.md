@@ -10,6 +10,8 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 # Часть 1. По-русски
 
+0.30.1. На стоянке в P несколько раз запустите ID8 M с картой и без неё. Проверьте реакцию BC на страницах Sport, G-метра и ассистентов, штатные сообщения и возврат штатного экрана через Hide. При зависании или пустом экране прекратите проверку и сохраните журнал.
+
 0.30.0. На стоянке сравните обороты, передачу и масло в M Track и ID8 M, пробег и наружную температуру в Chicane. Проверьте порядок BC, общие настройки, штатные сообщения и возврат штатного дисплея.
 
 0.29.4. На стоянке включите ID8 M и дважды переключите все страницы. Проверьте смену без затухания, карту и возврат на Default.
@@ -243,6 +245,8 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 ---
 
 # Part 2. English
+
+0.30.1. Park in P and start ID8 M several times with Map on Cluster both enabled and disabled. Check BC response on Sport, G-meter and assisted driving, factory messages and return to the factory display via Hide. Stop if the display freezes or blanks and capture the log.
 
 0.30.0. Parked, check RPM, gear and oil in M Track and ID8 M, then the odometer and outside temperature in Chicane. Check BC order, common settings, original warnings and return to factory.
 

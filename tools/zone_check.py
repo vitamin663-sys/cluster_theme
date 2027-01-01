@@ -102,7 +102,8 @@ function dumpLayer(scene, name) {
 
 def dump(scene, layer, out):
     from PIL import Image
-    scenes = json.load(open(os.path.join(ROOT, 'tools', 'generated', 'scenes.json')))
+    with open(os.path.join(ROOT, 'tools', 'generated', 'scenes.json'), encoding='utf-8') as source:
+        scenes = json.load(source)
     sc = [s for s in scenes if s['name'] == scene][0]
     atlas = np.load(os.path.join(ROOT, 'tools', 'generated', 'atlas_r8.npy'))
     grain = np.load(os.path.join(ROOT, 'tools', 'generated', 'grain_r8.npy'))
@@ -132,7 +133,8 @@ def main():
         return dump(sys.argv[i + 1], sys.argv[i + 2], sys.argv[i + 3])
     out_json = sys.argv[sys.argv.index('--json') + 1] if '--json' in sys.argv else None
     fname = sys.argv[sys.argv.index('--file') + 1] if '--file' in sys.argv else 'scenes.json'
-    scenes = json.load(open(os.path.join(ROOT, 'tools', 'generated', fname)))
+    with open(os.path.join(ROOT, 'tools', 'generated', fname), encoding='utf-8') as source:
+        scenes = json.load(source)
     if '--scenes' in sys.argv:
         want = sys.argv[sys.argv.index('--scenes') + 1].split(',')
         scenes = [s for s in scenes if s['name'] in want]

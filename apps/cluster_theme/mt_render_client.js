@@ -107,9 +107,9 @@ function jsonMessage(obj) {
 }
 
 /* A frame message: u32 ref, u64 id, u16 rect count, rects, pixels. */
-function frameMessage(ref, id, rects, pixels) {
+function frameMessage(ref, id, rects, pixels, layer) {
     const head = 14 + rects.length * 8;
-    const bodyLen = head + pixels.length;
+    const bodyLen = head + (layer && rects.length ? layer.dirtyBytes : pixels.length);
     const m = Buffer.allocUnsafe(5 + bodyLen);
     m.writeUInt32LE(bodyLen + 1, 0);
     m[4] = FRAME_T;
@@ -123,7 +123,19 @@ function frameMessage(ref, id, rects, pixels) {
         m.writeUInt16LE(r.w, 23 + i * 8);
         m.writeUInt16LE(r.h, 25 + i * 8);
     });
-    pixels.copy(m, 5 + head);
+    let offset = 5 + head;
+    if (layer && rects.length) {
+        // Copy straight into the socket message. A large BC change used to
+        // allocate a Buffer slice per row and concatenate them before this copy.
+        for (const r of rects) {
+            const rowBytes = r.w * layer.bpp;
+            for (let y = 0; y < r.h; y++) {
+                const start = ((r.y + y) * layer.iw + r.x) * layer.bpp;
+                pixels.copy(m, offset, start, start + rowBytes);
+                offset += rowBytes;
+            }
+        }
+    } else pixels.copy(m, offset);
     return m;
 }
 
@@ -421,23 +433,11 @@ class ClusterRender extends EventEmitter {
             if (this.blocked || (l.kind !== 'image' && l.kind !== 'asset') || !(l.whole || l.dirty.length) ||
                 this._held(ref)) return;
             const rects = l.whole ? [] : l.dirty;
-            let px;
-            if (l.whole) {
-                px = l.image;
-            } else {
-                const parts = [];
-                rects.forEach((r) => {
-                    for (let y = 0; y < r.h; y++) {
-                        const start = ((r.y + y) * l.iw + r.x) * l.bpp;
-                        parts.push(l.image.slice(start, start + r.w * l.bpp));
-                    }
-                });
-                px = Buffer.concat(parts);
-            }
+            const frame = frameMessage(ref, 0, rects, l.image, l);
             l.whole = false;
             l.dirty = [];
             l.dirtyBytes = 0;
-            if (!this.sock.write(frameMessage(ref, 0, rects, px))) this.blocked = true;
+            if (!this.sock.write(frame)) this.blocked = true;
         });
         for (const ref of Array.from(this.pendingFrames.keys())) {
             if (this.blocked) break;

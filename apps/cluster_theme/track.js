@@ -156,6 +156,7 @@ class Cluster extends NskEngine {
                 this.state === 'on' && !this._givingWay() && !this.vs.hold() && !this.vs.drop()) {
                 previous = this.idv || { cr: this.cr, ref: this.refs[this.layers.findIndex(l => l.name === 'bg')],
                     asset: this.assetRefs.grain };
+                if (this.idv && this.idv.widgets) this.idv.widgets.bindRoad(this.idv,false);
                 if (this.map.state !== 'off') this.cr.unhost('map');
                 if (!this.idv) {
                     // Release text before its fonts, then effects before sampled assets.
@@ -242,7 +243,7 @@ class Cluster extends NskEngine {
         this.textOn = this.infoOn = false;
         this.sig.showing().catch(e => this.log.warn('IDV7 signals: ' + e));
         this._stepMessages(true);
-        const scene = this.idv = new (require('./idv7').Scene)(theme, this.settings);
+        const scene = this.idv = new (require('./idv7').Scene)(theme, this.settings, true);
         scene.update(this._idvInput());
         scene.mount(cr);
         this.refs = [scene.ref];
@@ -301,7 +302,9 @@ class Cluster extends NskEngine {
         i.odoKm = this.vehicle.tele.get('odoKm');
         i.outside = this.vehicle.tele.get('outside');
         if (this.owner === 'id8-m') {
-            i.trackData = this.vehicle.snapshot(this.now());
+            const now = this.now();
+            i.trackData = this.vehicle.snapshot(now);
+            if (this.idv.widgets) i.dialRpm = this.idv.widgets.rpm(i,now);
             const scale = this.vehicle.scale();
             i.rpmMax = scale.max;
             const R = require('./mt_rpm');
@@ -356,7 +359,7 @@ class Cluster extends NskEngine {
         try {
             if (this.vs.drop()) return this.failSafe('Vehicle switching off');
             this._stepMessages(false);
-            this.idv.update(this._idvInput());
+            this.idv.update(this._idvInput(), this.cr.blocked);
             this._sendIdv();
             this.last = this.now();
             this.frames++;
