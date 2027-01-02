@@ -1,3 +1,7 @@
+Jan 2 2027 (0.30.3, ID8 M, bench only)
+
+The owner reported a factory cluster blackout and recovery with Map on Cluster off on 0.30.2. The log shows display service loss about two seconds after ID8 M appeared. The cause is unconfirmed. Reduce the startup shader to the instruments and move the selected BC page to the head unit. Use changed strips for different faces, split sport bars from readings and coalesce rapid BC redraws under pressure. Keep the display-loss fail-safe active. Vehicle stability and frame rate remain unverified.
+
 Jan 2 2027 (0.30.2, ID8 M, bench only)
 
 Scale the dial and BC pages together by 5%, move the footer down 55 pixels, keep the factory gear window open and separate the brake indicators. The map page no longer prints a waiting label. Check fit and BMW layer behaviour on the parked car.

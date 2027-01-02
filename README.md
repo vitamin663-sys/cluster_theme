@@ -1,6 +1,10 @@
 # Cluster Theme
 
-**Status: 0.30.2, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+**Status: 0.30.3, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+
+## ID8 M · 0.30.3
+
+The dial shader now handles instruments only. The head unit draws the selected BC page with its own background and sends changed regions. Rapid presses count every selection while queued redraws collapse to the last one. The KOMBI restart reported on 0.30.2 still needs diagnosis. Bench testing only.
 
 ## ID8 M · 0.30.2
 

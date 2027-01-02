@@ -8,8 +8,7 @@ const finite = Number.isFinite;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const rgba = hex => [1,3,5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const color = hex => 'vec3(' + rgba(hex).map(n => (n / 255).toFixed(6)).join(',') + ')';
-const sub = (cv, x, y, w, h) => {
-    const out = new Canvas(w, h);
+const sub = (cv, x, y, w, h, out = new Canvas(w,h)) => {
     for (let row = 0; row < h; row++) {
         const i = ((y + row) * cv.w + x) * 4;
         out.d.set(cv.d.subarray(i, i + w * 4), row * w * 4);
@@ -60,13 +59,13 @@ function packRGB(art, rects) {
 }
 // A live BC reading often changes only a few digits on a large face.
 // Compare before replacing the backing, including erasures and alpha changes.
-function changedBounds(art, cv, x, y, topRow=0, endRow=cv.h) {
+function changedBounds(art, cv, x, y, topRow=0, endRow=cv.h, startX=0, endX=cv.w) {
     const src = new Uint32Array(cv.d.buffer,cv.d.byteOffset,cv.w*cv.h);
     const dst = new Uint32Array(art.d.buffer,art.d.byteOffset,art.w*art.h);
     let left=cv.w, right=-1, top=cv.h, bottom=-1;
     for (let j=topRow; j<endRow; j++) {
         const a=j*cv.w, b=(y+j)*art.w+x;
-        let l=0, r=cv.w-1;
+        let l=startX, r=endX-1;
         while (l<=r && src[a+l]===dst[b+l]) l++;
         if (l>r) continue;
         while (r>l && src[a+r]===dst[b+r]) r--;
@@ -76,6 +75,25 @@ function changedBounds(art, cv, x, y, topRow=0, endRow=cv.h) {
         bottom=j;
     }
     return right<0 ? null : {x:x+left,y:y+top,w:right-left+1,h:bottom-top+1};
+}
+// The wire format allows sixteen rectangles. Combine overlapping bounds
+// when that costs no extra pixels, then the cheapest pair if still over.
+function mergeRegions(rects) {
+    const out=rects.slice();
+    while (out.length>1) {
+        let best=Infinity, first, second, joined;
+        for(let i=0;i<out.length;i++)for(let j=0;j<i;j++){
+            const a=out[i], b=out[j], x=Math.min(a.x,b.x), y=Math.min(a.y,b.y);
+            const w=Math.max(a.x+a.w,b.x+b.w)-x, h=Math.max(a.y+a.h,b.y+b.h)-y;
+            const cost=w*h-a.w*a.h-b.w*b.h;
+            if(cost<best){best=cost; first=i; second=j; joined={x,y,w,h};}
+        }
+        // The packed footer may add one more rectangle.
+        if(best>0 && out.length<=15)break;
+        out[second]=joined;
+        out.splice(first,1);
+    }
+    return out;
 }
 // ID8 keeps the small footer glyphs at native resolution. The left lamp
 // stack moves with the clock. The map and native cutouts use panel coordinates.
@@ -144,7 +162,6 @@ function shader(bars, view, packedRGB, widgets) {
             'vec4 a=texel(col); vec4 b=texel(col+1.);',
             'rgb=lane<.5?a.rgb:lane<1.5?vec3(a.a,b.rg):lane<2.5?vec3(a.ba,b.r):a.gba;',
             '}', 'rgb=instruments(rgb,pixel);',
-            'if(pixel.x>=698.&&pixel.x<1268.&&pixel.y>=96.&&pixel.y<540.)rgb=widget(rgb,pixel-vec2(698.,96.));',
             '}else rgb=vec3(7.,7.,9.)/255.;');
     } else if (packedRGB) {
         lines.push('float x=floor(uv.x*1920.); float group=floor(x*0.25); float lane=x-4.*group;',
@@ -233,16 +250,39 @@ class Scene {
         const raw = (this.get('bcWidgets') || {})[this.adapter.id] || {};
         const p = widgetProfile(this.adapter.id, raw, this.adapter.pages);
         if (first || !this.profile || p.start !== this.profile.start || p.remember !== this.profile.remember ||
-            !p.enabled.includes(this.page)) this.page = p.remember ? p.last : p.start;
+            !p.enabled.includes(this.page)) {
+            this.page = p.remember ? p.last : p.start;
+            this.pendingBC = null;
+            this.lastPress = null;
+        }
+        if (this.pendingBC && !p.enabled.includes(this.pendingBC)) this.pendingBC = null;
         this.profile = p;
     }
-    next() {
+    // Count every press but never build an intermediate face behind a blocked
+    // upload. Only a burst gets a quiet period; a single press is immediate.
+    next(now, blocked) {
         const p = this.profile, a = p.enabled;
         if (a.length < 2) return;
-        this.page = a[(a.indexOf(this.page) + 1) % a.length];
+        const selected = a[(a.indexOf(this.pendingBC || this.page) + 1) % a.length];
+        const burst = finite(now) && finite(this.lastPress) && now >= this.lastPress && now-this.lastPress < 175;
+        this.lastPress = now;
+        if (this.widgets && (blocked || burst)) {
+            this.pendingBC = selected;
+            this.bcReady = burst ? now+105 : now;
+        } else {
+            this.page = selected;
+            this.pendingBC = null;
+        }
         if (p.remember) {
             const all = this.get('bcWidgets') || {}, key = this.adapter.id;
-            this.settings.set('bcWidgets', Object.assign({}, all, { [key]: Object.assign({}, all[key], { last: this.page }) }));
+            this.settings.set('bcWidgets', Object.assign({}, all, { [key]: Object.assign({}, all[key], { last: selected }) }));
+        }
+    }
+    settleBC(now, blocked) {
+        if (!this.pendingBC || blocked) return;
+        if (now >= this.bcReady || now < this.lastPress) {
+            this.page = this.pendingBC;
+            this.pendingBC = null;
         }
     }
     // Restore only changed areas. A speed or BC update never uploads the whole panel.
@@ -251,20 +291,25 @@ class Scene {
         const old = this.cache[id] || (this.cache[id] = { bg: sub(this.art,x,y,w,h) });
         if (old.value === value) return;
         let cv = surface;
+        if (id==='layout' && this.widgets && !cv) cv = old.bg;
         if (!cv && this.packedRGB && (id==='widget' || id==='status')) {
             cv = old.work || (old.work = new Canvas(w,h));
             cv.d.set(old.bg.d);
         }
         if (!cv) cv = sub(old.bg,0,0,w,h);
         draw(cv);
-        if (old.work && this.widgets && id==='widget') {
+        if (this.widgets && (id==='layout' || id==='widget')) {
             // A BC switch often changes only the centre of the original face.
-            // Keep at most six strips, leaving room for the other instruments
-            // in the service's 16-rectangle frame.
-            const band=Math.ceil(h/6);
+            // Split the sport bars from their readings so that moving one
+            // end of a bar does not upload the gap up to the numeric label.
+            const sport=id==='widget' && this.page==='sport' && old.page===this.page;
+            const cols=sport ? [0,370,w] : [0,w];
+            const band=sport ? 51 : Math.ceil(h/(id==='layout'?4:6));
             for(let start=0; start<h; start+=band){
-                const dirty=changedBounds(this.art,cv,x,y,start,Math.min(h,start+band));
-                if(dirty)this.regions.push({rect:dirty});
+                for(let k=1;k<cols.length;k++){
+                    const dirty=changedBounds(this.art,cv,x,y,start,Math.min(h,start+band),cols[k-1],cols[k]);
+                    if(dirty)this.regions.push({rect:dirty});
+                }
             }
         } else {
             const compare = old.work && (id==='status'||old.page===this.page);
@@ -311,7 +356,6 @@ class Scene {
         const r = this.ref = cr.effect(Object.assign({target:'panel', klass:'content', z:0, fs:this.fs},this.box));
         if (!r) throw Error('IDV7 effect rejected');
         cr.bind(r,'u_art',a);
-        if (atlas) cr.bind(r,'u_road',a);
         this.regions = [];
         this.sent = {};
     }
@@ -320,9 +364,10 @@ class Scene {
         if (this.regions.length) {
             let rects = this.regions.map(x=>x.rect), bytes;
             if (this.packedRGB) {
-                // Read the final composition once, even when the new BC layout
-                // also contains the widget, speed, gear and rail patches.
-                rects = rects.filter((a,i) => !rects.some((b,j) => i!==j && a.x>=b.x && a.y>=b.y &&
+                // A transition restores the wide face before composing its BC
+                // content. Merge overlapping uploads from the final art only.
+                if (this.widgets) rects = mergeRegions(rects);
+                else rects = rects.filter((a,i)=>!rects.some((b,j)=>i!==j && a.x>=b.x && a.y>=b.y &&
                     a.x+a.w<=b.x+b.w && a.y+a.h<=b.y+b.h && (j<i || a.w<b.w || a.h<b.h)));
                 rects = rects.map(({x,y,w,h}) => {
                     const left = Math.floor(x/4)*3;
@@ -342,7 +387,6 @@ class Scene {
             this.sent[k] = v;
         };
         if (this.widgets) {
-            this.widgets.bindRoad(this,this.widgets.values.u_page[0]===2);
             this.widgets.send(uniform);
         }
         const box = this.box;

@@ -804,7 +804,7 @@ test('ID8 M: full and partial frames reproduce all panel pixels below 8 MiB of s
     }
 });
 
-test('ID8 M: live gauges and BC widgets send values, preserve service headroom and recover from a blocked socket', () => {
+test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selection', () => {
     const lib = n => require(path.join(stage,'source/javascript',n));
     const theme = lib('idv_catalog').findTheme('id8-m');
     const scene = new (lib('idv7').Scene)(theme,{get:()=>undefined},true);
@@ -825,6 +825,7 @@ test('ID8 M: live gauges and BC widgets send values, preserve service headroom a
     function select(page){
         scene.page=page;
         update({});
+        replay();
         frames.length=commands.length=0;
     }
     scene.update(input);
@@ -890,35 +891,68 @@ test('ID8 M: live gauges and BC widgets send values, preserve service headroom a
         assert.ok(originalTail.equals(replica.slice(672*tex.iw*4)));
         frames.length=0;
     }
+    const program=scene.fs;
+    assert.ok(program.length<7200, 'keep the startup program small');
+    assert.ok(!/u_page|u_digits|u_trace|u_road|for\s*\(/.test(program),'no BC code or loops in the dial program');
+    function patchOnly(delta) {
+        frames.length=commands.length=0;
+        update(delta);
+        assert.strictEqual(scene.fs,program);
+        assert.strictEqual(frames.length,1,scene.page+' should send one patch frame');
+        assert.ok(frames[0].length<300000,scene.page+' uploaded a static background');
+        replay();
+        frames.length=0;
+        update({});
+        assert.strictEqual(frames.length,0,scene.page+' uploads unchanged artwork');
+    }
     select('sport');
-    valuesOnly({rpm:3790,torque:372,boost:1.12},'u_digits');
+    patchOnly({rpm:3790,torque:372,boost:1.12});
     select('gmeter');
-    valuesOnly({gMeter:{scale:1,x:.11,y:-.24,peaks:[.12,.24,.15,.3],radii:Array(32).fill(.38)}},'u_dot');
+    patchOnly({gMeter:{scale:1,x:.11,y:-.24,peaks:[.12,.24,.15,.3],radii:Array(32).fill(.38)}});
     select('assisted');
-    assert.ok(scene.widgets.road);
-    valuesOnly({assisted:{blocks:2,target:true,displayGap:1.6}},'u_car');
-    const road=scene.widgets.road;
+    patchOnly({assisted:{blocks:2,target:true,displayGap:1.6}});
     select('map');
-    assert.ok(!cr.layers.has(road),'release AV sprites before hosting the map');
-    assert.strictEqual(scene.widgets.road,null);
     select('temps');
-    valuesOnly({oil:127},'u_temp');
+    patchOnly({oil:127});
     select('tyres');
-    valuesOnly({tyres:{FL:2.3}},'u_digits');
+    patchOnly({tyres:{FL:2.3}});
     select('trip');
-    valuesOnly({driveTrip:{fill:.62}},'u_trip');
+    patchOnly({driveTrip:{fill:.62}});
     select('media');
     update({media:{duration:100,position:12.1}});
-    valuesOnly({media:{duration:100,position:12.7}},'u_line');
+    replay();
+    patchOnly({media:{duration:100,position:12.7}});
     select('default');
     scene.page='sport';
     update({speed:120},true);
     assert.strictEqual(frames.length,0);
     scene.page='gmeter';
     update({speed:126},false);
-    assert.strictEqual(scene.sent.u_page[0],3);
+    assert.strictEqual(scene.activePage,'gmeter');
     assert.strictEqual(scene.sent.u_motion[0],6);
     assert.strictEqual(frames.length,1);
+    replay();
+    // A fast tap train counts each key, including wrap and a blocked socket.
+    scene.profile.enabled=['default','map','sport','temps'];
+    scene.profile.remember=false;
+    scene.page='default';
+    scene.next(1000,false);
+    assert.strictEqual(scene.page,'map');
+    scene.next(1070,false);
+    scene.next(1140,false);
+    scene.settleBC(1180,false);
+    assert.strictEqual(scene.page,'map');
+    scene.settleBC(1300,true);
+    assert.strictEqual(scene.page,'map');
+    scene.settleBC(1310,false);
+    assert.strictEqual(scene.page,'temps');
+    scene.next(2000,true);
+    scene.next(2250,true);
+    scene.settleBC(2290,false);
+    assert.strictEqual(scene.page,'map');
+    assert.strictEqual(scene.pendingBC,null);
+    assert.strictEqual(scene.fs,program);
+    assert.strictEqual(cr.layers.size,2,'one static texture and one panel, no widget layers');
 });
 
 test('ID8 M: independent mode, ten BC pages, direct inputs, bounds and missing-signal handling', () => {
