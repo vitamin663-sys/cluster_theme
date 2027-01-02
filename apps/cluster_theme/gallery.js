@@ -19,6 +19,7 @@ const extras = {
     POKER: [['page:gauges','Three gauges','Include oil temperature, boost and coolant on one BC page.'],
         ['pressure','Tyre pressure row','Show the four fixed tyre pressure readings.']],
     'id8-m': [['page:map','Navigation map','Display the shared navigation map as a BC page.']],
+    'id8-track': [['page:map','Navigation map','Display the shared navigation map as a BC page.']],
     'g12-chicane': [['page:map','Navigation map','Add Map to the BC rotation and display it in the centre.']]
 };
 const themes = tiles.LOOKS.filter(t => t.id !== 'AUTO').map(t => ({
@@ -80,7 +81,7 @@ class Gallery {
         const options = this.settings.get('themeOptions') || {};
         const values = options[t.id] || {};
         const choices = [
-            ['route','Route guidance',(t.id === 'g12-chicane'||t.id === 'id8-m') ? 'Show the next turn and distance above the BC pages.' :
+            ['route','Route guidance',(t.id === 'g12-chicane'||t.id === 'id8-m'||t.id === 'id8-track') ? 'Show the next turn and distance above the BC pages.' :
                 'Show the next turn from CarPlay or BMW navigation.']
         ].concat(extras[t.id] || []);
         button(cv, 32, 46, 178, 51, '<  BC widgets', 'moreBack', () => { this.more = false; this.kick(); });
@@ -125,7 +126,7 @@ class Gallery {
                 this.kick();
             },on);
         });
-        if (t.id === 'HORIZON' || t.id === 'g12-chicane' || t.id === 'id8-m') {
+        if (t.id === 'HORIZON' || t.id === 'g12-chicane' || t.id === 'id8-m' || t.id === 'id8-track') {
             label(cv,'Map source required: Maps on cluster or CarPlay Map Mirror.',585,463,19,blue);
             label(cv,'Experimental. Test while parked.',585,491,17,muted);
         }

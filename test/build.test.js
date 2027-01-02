@@ -556,6 +556,61 @@ test('M Track Custom shares the controller and starts hidden with its own page',
     } finally { eng.stop(false); }
 });
 
+test('ID8 M and ID8 M Track follow each other on one connection, never both pictures at once', async () => {
+    const mock = new MockCluster({ path: H.sockPath() });
+    await mock.start();
+    process.env.NSK_BENCH = '1';
+    process.env.NSK_BENCH_SOCKET = mock.path;
+    const { headUnit } = require(path.join(H.ROOT, 'kit/tools/hu-stub.js'));
+    const log = H.makeLog(), sets = { clusterFamily: 'auto', modeFallback: 'id8-m', modeComfort: 'id8-track', modeSport: 'id8-m' };
+    const hu = headUnit(stage, { live: true, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-data-')), log, sets, image: () => Promise.resolve() });
+    delete require.cache[require.resolve(path.join(stage, 'source/javascript/app.js'))];
+    Object.keys(sets).forEach((k) => hu.settings.set(k, sets[k]));
+    hu.start();
+    await H.waitFor(() => hu.ctx.background, 4000, 'the background engine');
+    const eng = hu.ctx.background, VC = 'de.bmw.infrastructure.VehicleCondition';
+    await H.waitFor(() => (hu.subs[VC] || []).length, 3000, 'subscriptions');
+    const feed = () => {
+        hu.feed('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', { speedVehicleCentreOfGravity: 0 });
+        hu.feed('de.bmw.infotainment.vehicle.CDS', 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: 3200 });
+    };
+    const mode = (m) => hu.feed('de.bmw.infotainment.drivingexcitement.FES', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: m });
+    hu.feed(VC, 'VehicleCondition', { statusConditionVehicle: 'FAHREN' });
+    feed();
+    const keep = setInterval(feed, 80);
+    let most = 0;
+    const json = mock._json.bind(mock);
+    mock._json = (conn, m) => {
+        json(conn, m);
+        let px = 0;
+        mock.assets.forEach((a) => { px += a.opts.w * a.opts.h * 4 * 2; });
+        most = Math.max(most, px);
+    };
+    try {
+        mode(1);
+        eng.setPower(true);
+        await H.waitFor(() => eng.state === 'on' && eng.owner === 'id8-m', 4000, 'ID8 M');
+        const client = eng.cr;
+        const idle = () => H.waitFor(() => !eng.cr.blocked && mock.liveLayers().length === 1 && mock.assets.size === 1, 6000, 'the old scene gone');
+        for (const m of [4, 1, 4, 1, 4]) {
+            mode(m);
+            await H.waitFor(() => eng.owner === (m === 1 ? 'id8-m' : 'id8-track'), 4000, 'the other look');
+            await idle();
+            assert.ok(eng.cr === client && mock.conns.length === 1, 'the same connection');
+        }
+        // every page of ID8 M Track is drawn and sent
+        const seen = new Set();
+        for (let n = 0; n < eng.idv.profile.enabled.length; n++) {
+            eng.idv.page = eng.idv.profile.enabled[n];
+            await H.sleep(120);
+            seen.add(eng.idv.activePage);
+        }
+        assert.strictEqual(seen.size, eng.idv.profile.enabled.length, [...seen].join(','));
+        assert.ok(most < 13 * 1024 * 1024, 'pixel memory ' + most);
+        assert.ok(!log.has(/^E /), log.lines.join(' | '));
+    } finally { clearInterval(keep); eng.stop(false); await mock.stop(); }
+});
+
 test('classic, ID8 M and Chicane follow each other on one connection, whatever the socket and the driver do', async () => {
     const mock = new MockCluster({ path: H.sockPath() });
     await mock.start();

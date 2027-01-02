@@ -20,6 +20,8 @@ function collector() {
 
 // One owner for Show, Hide, auto-start, vehicle readiness and panel teardown.
 // Both signal decoders can stay warm. Only the selected renderer gets a socket.
+// ID8 M and ID8 M Track read the same signals for the same widget pages.
+const isId8 = owner => owner === 'id8-m' || owner === 'id8-track';
 class Cluster extends NskEngine {
     constructor(ctx) {
         super(ctx, { Client: require('./mt_render_client').ClusterRender });
@@ -448,7 +450,7 @@ class Cluster extends NskEngine {
         i.modeName = LABEL[this.slot] || null;
         i.odoKm = this.vehicle.tele.get('odoKm');
         i.outside = this.vehicle.tele.get('outside');
-        if (this.owner === 'id8-m') {
+        if (isId8(this.owner)) {
             const now = this.now();
             i.trackData = this.vehicle.snapshot(now);
             // Distance stays local to this drive. Average and units match M Track's BC1 readout.
@@ -480,7 +482,7 @@ class Cluster extends NskEngine {
     // ID8 M at 60 is the driver's choice: its one layer covers the panel, and the KOMBI redraws all of it for
     // every needle step. The signals arrive no faster; the needles and the BC animation move in smaller steps.
     _panelTickMs() {
-        return this.owner === 'id8-m' && this.settings.get('id8FrameRate') === '60' ? 16 : this.baseTickMs;
+        return isId8(this.owner) && this.settings.get('id8FrameRate') === '60' ? 16 : this.baseTickMs;
     }
 
     _startPanelTimers(cr) {
