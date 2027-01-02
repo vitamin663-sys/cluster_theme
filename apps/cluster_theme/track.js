@@ -94,7 +94,7 @@ class Cluster extends NskEngine {
 
     _bcPress(held, field) {
         if (this.idv && this.state === 'on' && this.settings.get('bcButton') !== false &&
-            this.settings.get('info') !== false && !this._givingWay() && !this.cc.press()) this.idv.next();
+            this.settings.get('info') !== false && !this._givingWay() && !this.cc.press()) this.idv.next(this.now(),this.cr && this.cr.blocked);
         else if (this.owner === 'classic') super._bcPress(held, field);
     }
 
@@ -150,7 +150,6 @@ class Cluster extends NskEngine {
                 this.state === 'on' && !this._givingWay() && !this.vs.hold() && !this.vs.drop()) {
                 previous = this.idv || { cr: this.cr, ref: this.refs[this.layers.findIndex(l => l.name === 'bg')],
                     asset: this.assetRefs.grain };
-                if (this.idv && this.idv.widgets) this.idv.widgets.bindRoad(this.idv,false);
                 if (this.map.state !== 'off') this.cr.unhost('map');
                 if (!this.idv) {
                     // Release text before its fonts, then effects before sampled assets.
@@ -282,6 +281,8 @@ class Cluster extends NskEngine {
 
     _idvInput() {
         const i = this._input();
+        // Commit one selection for the map host and the instrument layer together.
+        if (this.idv.pendingBC) this.idv.settleBC(this.now(), this.cr && this.cr.blocked);
         const rect = this.idv.adapter.mapRect;
         const supported = this.cr && this.cr.hostLayers;
         const want = !!(rect && supported && this.idv.page === 'map' &&

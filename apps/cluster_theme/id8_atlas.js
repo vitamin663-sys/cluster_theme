@@ -80,31 +80,13 @@ function makeAtlas(p) {
     const a=new Atlas(p);
     a.speed=a.glyphs(sequence('big',10).concat(['bigP','bigN','bigR','bigD','bigS','manualOne']));
     a.prefix=a.glyphs(sequence('small',10));
-    a.face=a.glyphs(sequence('face',10).concat(['face.','face-','face+','face:']));
     a.tick=a.glyphs(sequence('lit',9));
     a.left=a.rail('left');
     a.right=a.rail('right');
     a.shift=a.strip(['shiftOff','shiftRed','shiftGold']);
     a.fuel=a.glyphs(['fuel']);
     a.oil=a.glyphs(['oil']);
-    a.bar=a.strip(['sportFill']);
-    a.units=['Nm','PS','psi'].map(k=>a.strip(['label'+k]));
 
     return a;
 }
-function roadAtlas(p){
-    const a=new Atlas(p);
-    a.length=0;
-    a.gap=a.strip(['gap1','gap2','gap3','gap4']);
-    a.car=a.strip(['targetAV','trackedAV']);
-    return a;
-}
-// The two AV car images and the four road patches are not allocated
-// while the navigation host or another widget owns the cutout.
-function roadBytes(pictures) {
-    const a=roadAtlas(pictures);
-    const buf=Buffer.alloc(a.length*4);
-    for(const tile of a.tiles)tile.d.copy(buf,tile.at*4);
-    return buf;
-}
-module.exports={makeAtlas,WIDTH,ROWS,OFFSET,SIDE,LOWER,SIDE_ROWS,roadBytes};
+module.exports={makeAtlas,WIDTH,ROWS,OFFSET,SIDE,LOWER,SIDE_ROWS};
