@@ -430,10 +430,9 @@ class Scene {
                     return {x:left,y,w:Math.ceil((x+w)/4)*3-left,h};
                 });
                 if (this.widgets) {
-                    if (this.widgets.bc) rects=require('./id8_bc').patches(rects);
                     const asset = this.sentPage!==this.activePage && cr.layers && cr.layers.get(this.asset);
                     const packed = require('./id8_live').panelUpdate(this.art,rects,packRGB,asset && asset.image,
-                        this.widgets.bc ? dirty=>require('./id8_bc').patches(mergeRegions(dirty)) : mergeRegions);
+                        mergeRegions, this.widgets.bc && require('./id8_bc').patches);
                     rects = packed.rects;
                     bytes = packed.bytes;
                 } else bytes = packRGB(this.art,rects);

@@ -10,6 +10,8 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 # Часть 1. По-русски
 
+0.30.9. ID8 M: кнопкой BC пройдите все виджеты из Sport display и Tyres. За Trip, Map, Media и Assisted View не должно оставаться красной полосы или чужого фона справа. Сравните скорость смены страниц с 0.30.6.
+
 0.30.8. На стоянке в P с заведённым двигателем: штатный экран → M Track Custom и ID8 M → M Track Custom, по пять раз, первый раз сразу после запуска и через несколько секунд. Снимите видео и замерьте задержку, затем откройте Log: «static art drawn», «M Track hides», «shutdown requested».
 
 0.30.7. На стоянке в P с заведённым двигателем переключайте режимы: штатный экран ↔ ID8 M ↔ M Track Custom и штатный экран ↔ M Track Custom, в обе стороны. Фон без стрелок и надписей не должен оставаться. Перед M Track старая картинка ID8 M может стоять не дольше 1,5 с. Запишите видео, затем откройте Log: строки IDV enter. При пустом экране или закрытии приложения прекратите проверку и сохраните журнал.
@@ -255,6 +257,8 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 ---
 
 # Part 2. English
+
+0.30.9. ID8 M: press BC through every widget, starting from Sport display and from Tyres. No red stripe or other background may stay at the right of Trip, Map, Media or Assisted View. Compare the speed of the changes with 0.30.6.
 
 0.30.8. Parked in P with the engine running: factory → M Track Custom and ID8 M → M Track Custom, five times each, once right after start and again some seconds later. Film it for the delay, then open Log: "static art drawn", "M Track hides", "shutdown requested".
 
