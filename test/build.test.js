@@ -715,6 +715,18 @@ test('BMW original, ID8 M and M Track: nothing of the old scene goes before the 
         }
         assert.ok(dropped >= 4, String(dropped));
         assert.strictEqual(early, 0, 'the old scene went before the new pictures had arrived');
+        // sent is not drawn: M Track stays until the service reports the new picture on the panel
+        mock.autoShow = false;
+        mode(7);
+        await H.sleep(300);
+        assert.ok(eng.owner === 'id8-m' && eng.leftover && mock.liveLayers().length === 64, 'M Track waits for the shown report');
+        mock.setLayerState(eng.idv.ref, 'shown');
+        await H.waitFor(() => !eng.leftover && mock.liveLayers().length === 1, 2000, 'then M Track goes');
+        mock.autoShow = true;
+        await go(1, 'mtrack', 63);
+        await go(7, 'id8-m', 1);
+        await go(1, 'mtrack', 63);
+        assert.ok(log.has(/handover: M Track removed after \d+ms$/) && log.has(/handover: previous picture removed after \d+ms$/));
         // a socket that is full: the pictures wait in the app, and so does every drop, in both directions
         let client = eng.track.out.cr;
         client._pump = () => {};
@@ -753,6 +765,7 @@ test('BMW original, ID8 M and M Track: nothing of the old scene goes before the 
         await H.waitFor(() => mock.liveLayers().length === 0 && mock.conns.length === 0, 2000, 'switching off');
         const bad = log.lines.filter((l) => /^E |refused|FAIL-SAFE/.test(l) && !/switching off|not ready/.test(l));
         assert.deepStrictEqual(bad, []);
+        assert.ok(log.has(/memory after look change: \d+ -> \d+ MB in \d+ms/), 'buffers are collected after a change');
         assert.ok(log.has(/IDV enter id8-m: scene=\d+ms picture=\d+ms/) && log.has(/IDV enter id8-m: sent to the service after \d+ms/));
     } finally { clearInterval(keep); }
     eng.stop();

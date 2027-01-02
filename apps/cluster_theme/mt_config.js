@@ -76,6 +76,10 @@ const CAR = {
      */
     doorWindow: { top: { x: 716, y: 272, w: 488, h: 196 }, bottom: { x: 694, y: 456, w: 532, h: 264 }, fade: 12,
         bar: { cx: 960, y: 588, half: 214, triY: 558 } },
+    /* The window for BMW's message bar alone (Notifications: overlay), in its own shape (the owner's photo of 0.30.9):
+     * x cx +- half; the lip's top `top` for `flat` px either side of the middle, its shoulders falling by curve x d^2.
+     * A plain rectangle showed BMW's own cluster beside the bar. */
+    nativeBar: { cx: 960, half: 262, top: 595, flat: 199, curve: 0.0085 },
     /** BMW's seat-belt telltale, drawn over the panel */
     belt: [587, 663, 626, 700],
 };

@@ -705,11 +705,15 @@ class TrackScene extends EventEmitter {
         if (d.show && !paused && this.get('watchdog') !== false && now - this.lastArm >= T.watchdogArmMs) { this.out.watchdog(true); this.lastArm = now; this._count(1, now); }
     }
 
-    // The scene before this one is dropped in the same write that shows this one. It goes at once when this theme
-    // may not show (an old picture must not stay with old values), and after HANDOVER_MS in any case.
+    // The scene before this one is dropped once the service reports this one on the panel (dropping it in the same
+    // write that shows this one showed BMW's own cluster in between). It goes at once when this theme may not show
+    // (an old picture must not stay with old values), and after HANDOVER_MS in any case.
     _handOver(d, late) {
         const waiting = d.show || d.reason === 'hold' || d.reason === 'starting';
-        if (waiting && !late && !(d.show && (this.out.shown || this.test))) return;
+        const up = d.show && (this.test || (this.out.shown && (!this.out.onScreen || this.out.onScreen())));
+        if (waiting && !late && !up) return;
+        if (up) this.log.info('handover: previous picture removed after ' + Math.round(this.now() - this.handover.until + HANDOVER_MS) + 'ms');
+        else if (late) this.log.info('handover: previous picture removed after ' + HANDOVER_MS + 'ms (theme not reported shown)');
         const cr = this.out.cr;
         if (cr) { cr.drop(this.handover.ref); cr.drop(this.handover.asset); }
         this.handover = null;

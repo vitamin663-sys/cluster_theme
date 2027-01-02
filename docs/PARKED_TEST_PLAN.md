@@ -10,6 +10,8 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 # Часть 1. По-русски
 
+0.30.10. Смените режимы M Track ↔ ID8 M по очереди 20 раз: между темами не должен мелькать штатный щиток, приложение не должно закрыться. В журнале (Log) должны быть строки handover и memory after look change. При сообщении BMW внизу (Notifications: overlay) рядом с плашкой не должно просвечивать ничего от штатного щитка, а сама плашка должна быть видна целиком.
+
 0.30.9. ID8 M: кнопкой BC пройдите все виджеты из Sport display и Tyres. За Trip, Map, Media и Assisted View не должно оставаться красной полосы или чужого фона справа. Сравните скорость смены страниц с 0.30.6.
 
 0.30.8. На стоянке в P с заведённым двигателем: штатный экран → M Track Custom и ID8 M → M Track Custom, по пять раз, первый раз сразу после запуска и через несколько секунд. Снимите видео и замерьте задержку, затем откройте Log: «static art drawn», «M Track hides», «shutdown requested».
@@ -257,6 +259,8 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 ---
 
 # Part 2. English
+
+0.30.10. Change M Track ↔ ID8 M back and forth 20 times: BMW's own cluster must not flash in between and the app must not close. The Log shows handover and memory after look change lines. With a BMW message at the bottom (Notifications: overlay) nothing of BMW's cluster may show beside the bar, and the bar must be whole.
 
 0.30.9. ID8 M: press BC through every widget, starting from Sport display and from Tyres. No red stripe or other background may stay at the right of Trip, Map, Media or Assisted View. Compare the speed of the changes with 0.30.6.
 

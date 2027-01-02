@@ -5,6 +5,18 @@ const { KEY, LABEL } = require('./mt_modes');
 const catalog = require('./idv_catalog');
 const { driveMode } = require('./mt_decode');
 const { pending } = require('./mt_handover');
+const SHOWN_WAIT_MS = 1000;   // the most M Track stays, frozen, when the service never reports the new picture shown
+const COLLECT_MS = 900;       // after a look change: the pictures it made have gone to the service
+
+// Each look change makes megabytes of buffers that Node frees only when it gets round to it. Changing back and forth
+// took the app past its memory threshold (232 MB of 192 MB) and the car closed it. Nothing leaks: collect them.
+function collector() {
+    try {
+        require('v8').setFlagsFromString('--expose_gc');
+        const gc = require('vm').runInNewContext('gc');
+        return typeof gc === 'function' ? gc : null;
+    } catch (e) { return null; }
+}
 
 // One owner for Show, Hide, auto-start, vehicle readiness and panel teardown.
 // Both signal decoders can stay warm. Only the selected renderer gets a socket.
@@ -19,6 +31,8 @@ class Cluster extends NskEngine {
         this.sig.vehicle = this.vehicle;
         this.themeContext = ctx;
         this.trackScene = null;
+        this.collect = collector();
+        this.collectTimer = null;
         this.sig.onDriveMode = raw => {
             const slot = driveMode(raw);
             if (!slot || slot === this.slot || this.stopped) return;
@@ -70,7 +84,22 @@ class Cluster extends NskEngine {
         return pending;
     }
 
+    // Once per burst, a moment after a change, so that it never sits between a mode and its picture.
+    _collectSoon() {
+        if (!this.collect || this.collectTimer) return;
+        this.collectTimer = setTimeout(() => {
+            this.collectTimer = null;
+            const before = process.memoryUsage().rss, t = this.now();
+            this.collect();
+            this.log.info('memory after look change: ' + Math.round(before / 1048576) + ' -> ' +
+                Math.round(process.memoryUsage().rss / 1048576) + ' MB in ' + Math.round(this.now() - t) + 'ms');
+        }, COLLECT_MS);
+        if (this.collectTimer.unref) this.collectTimer.unref();
+    }
+
     stop(orderly) {
+        if (this.collectTimer) clearTimeout(this.collectTimer);
+        this.collectTimer = null;
         super.stop(orderly);
         if (this.trackScene) this.trackScene.stop(!orderly);
     }
@@ -205,6 +234,7 @@ class Cluster extends NskEngine {
             }
             this.liveHandoff = true;
             this._openPanel();
+            this._collectSoon();
         } catch (e) { this.failSafe('look change: ' + e.message); }
     }
 
@@ -268,7 +298,8 @@ class Cluster extends NskEngine {
                 old.release();
                 const result = super._openPanel(old.cr);
                 if (result.ok) {
-                    if (old.whenSent && pending(old.cr)) {
+                    if (old.whenSent) {
+                        old.at = this.now();
                         this.leftover = old;
                         this.transfer = null;
                     } else this._finishTrackSwap();
@@ -302,7 +333,17 @@ class Cluster extends NskEngine {
         }
     }
 
-    // M Track's layers, kept while the next picture was still waiting for the socket.
+    // Sent is not yet drawn: the service shows the new picture a moment later, and dropping M Track's layers
+    // before that showed BMW's own cluster in between. They go once the new layer is reported shown.
+    _releaseLeftover() {
+        const shown = !!this.idv && this.layerState[this.idv.ref] === 'shown';
+        const waited = this.now() - this.leftover.at;
+        if (!shown && waited < SHOWN_WAIT_MS) return;
+        this.log.info('handover: M Track removed after ' + Math.round(waited) + 'ms' + (shown ? '' : ' (no shown report)'));
+        this._dropLeftover();
+    }
+
+    // M Track's layers, kept while the next picture is not on the panel yet.
     _dropLeftover() {
         if (!this.leftover) return;
         this.leftover.finish();
@@ -435,7 +476,7 @@ class Cluster extends NskEngine {
     }
 
     _tick() {
-        if (this.leftover && !pending(this.leftover.cr)) this._dropLeftover();
+        if (this.leftover && !pending(this.leftover.cr)) this._releaseLeftover();
         if (this.owner === 'factory') {
             if (this.state === 'on' && this.trackAssigned && this.track.warmWanted()) this.track.observe(this.now());
             return;
