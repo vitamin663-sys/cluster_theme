@@ -597,12 +597,33 @@ test('ID8 M and ID8 M Track follow each other on one connection, never both pict
             await H.waitFor(() => eng.owner === (m === 1 ? 'id8-m' : 'id8-track'), 4000, 'the other look');
             await idle();
             assert.ok(eng.cr === client && mock.conns.length === 1, 'the same connection');
+            await H.waitFor(() => !eng.swap && eng.idv.shade === 1, 3000, 'all of the new look');
         }
+        // an open widget closes first, the other look opens at its default screen and then its own page
+        eng.idv.page = 'tyres';
+        await H.sleep(700);
+        mode(1);
+        const track = eng.idv;
+        assert.ok(eng.owner === 'id8-track' && eng.swap.out && track.page === 'default', 'the widget closes first');
+        const shades = new Set();
+        const watch = setInterval(() => { if (eng.idv) shades.add(eng.idv.shade); }, 20);
+        await H.waitFor(() => eng.owner === 'id8-m' && !eng.swap, 5000, 'ID8 M after the change');
+        clearInterval(watch);
+        assert.ok([...shades].some(v => v > 0 && v < 1), 'it goes dark and comes back in steps');
+        // the choice taken back while the look closes
+        mode(4);
+        await H.sleep(60);
+        mode(1);
+        await H.sleep(900);
+        assert.ok(eng.owner === 'id8-m' && !eng.swap && eng.idv.shade === 1, 'stays');
+        mode(4);
+        await H.waitFor(() => eng.owner === 'id8-track' && !eng.swap, 5000, 'Track');
+        await idle();
         // every page of ID8 M Track is drawn and sent
         const seen = new Set();
         for (let n = 0; n < eng.idv.profile.enabled.length; n++) {
             eng.idv.page = eng.idv.profile.enabled[n];
-            await H.sleep(120);
+            await H.sleep(650);
             seen.add(eng.idv.activePage);
         }
         assert.strictEqual(seen.size, eng.idv.profile.enabled.length, [...seen].join(','));

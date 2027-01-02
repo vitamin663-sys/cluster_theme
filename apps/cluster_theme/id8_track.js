@@ -250,6 +250,7 @@ function prepare(s) {
         patch: Scene.prototype.patch, get: s.get, layout: 'closed' };
     t.widget = null;
     t.still = {};
+    t.level = 1;
 }
 // A face with ID8 M's footer strip and M mark, so that the bottom of the panel is the same in both themes.
 function face(s, name) {
@@ -461,9 +462,34 @@ function right(s, i, page) {
     } : null);
 }
 
+// A page change on the panel: the left plate goes dark, the picture is changed, and the new one is drawn in from
+// the gear outwards, as the plate of ID8 M Track's wide screen opens.
+const FADE = { out: 150, in: 300 };
+const clock = () => { const t = process.hrtime(); return t[0] * 1000 + t[1] / 1e6; };
+function motion(s, wanted) {
+    const t = s.track, now = s.clock ? s.clock() : clock();
+    // Nothing moves before the panel's own ticks, or with the motion turned off.
+    if (t.page === undefined || !s.liveBC || s.get('id8BCMotion') === false) {
+        t.move = null;
+        t.level = 1;
+        return (t.page = wanted);
+    }
+    if (wanted !== t.page && !(t.move && t.move.out)) t.move = { out: true, at: now - (1 - t.level) * FADE.out };
+    const m = t.move;
+    if (!m) return t.page;
+    if (m.out) {
+        t.level = Math.max(0, 1 - (now - m.at) / FADE.out);
+        if (wanted === t.page) t.move = { out: false, at: now - t.level * FADE.in };
+        else if (t.level === 0) { t.page = wanted; t.move = { out: false, at: now }; }
+    } else {
+        t.level = Math.min(1, (now - m.at) / FADE.in);
+        if (t.level === 1) t.move = null;
+    }
+    return t.page;
+}
 function draw(s, i) {
     const t = s.track, get = s.get;
-    const page = get('info') === false ? 'default' : s.paintPage || s.page;
+    const page = motion(s, get('info') === false ? 'default' : s.paintPage || s.page);
     const speed = finite(i.speed) && i.speed >= 0 ? Math.min(999, Math.round(i.speed * (1 + (get('speedCal') || 0) / 100))) : null;
     const rpm = finite(i.dialRpm) ? i.dialRpm : i.rpm;
     const cruise = i.assisted || {};
@@ -569,7 +595,7 @@ function shader() {
     return `precision highp float;
 varying vec2 v_uv;
 uniform sampler2D u_art;
-uniform vec4 u_map, u_light, u_rail, u_mode;
+uniform vec4 u_map, u_light, u_rail, u_mode, u_fx;
 float inside(float a){return clamp(a*${S}+.5,0.,1.);}
 vec3 mix3(vec3 a,vec3 b,vec3 c,float t,float m){return t<m?mix(a,b,t/m):mix(b,c,(t-m)/(1.-m));}
 vec3 gauge(vec3 rgb,vec2 q,float x0,float x1,float y0,float y1,float f){
@@ -627,6 +653,19 @@ void main(){
         rgb=gauge(rgb,q,198.,248.,214.,302.,u_rail.z);
     }else rgb=gauge(rgb,q,862.,812.,216.,304.,u_rail.z);
     rgb=gauge(rgb,q,785.,735.,216.,304.,u_rail.w);
+    // The left plate (right edge slanting as the rails do) during a page change: drawn in from the gear outwards.
+    float plate=849.-(p.y-115.)*.555-p.x;
+    if(u_fx.x<1. && plate>0. && p.y>=104. && p.y<580.){
+        float front=u_fx.x*900.;
+        rgb=mix(vec3(7.,7.,9.)/255.,rgb,clamp((front-plate)/60.,0.,1.));
+        rgb+=vec3(0.,.35,.8)*max(0.,1.-abs(front-plate)/24.)*u_fx.x;
+    }
+    // A change of look: the picture opens from the middle to both sides, a bright edge running ahead.
+    if(u_fx.y<1.){
+        float front=u_fx.y*1160.-abs(p.x-960.)-abs(p.y-360.)*.555;
+        rgb*=clamp(front/90.,0.,1.);
+        rgb+=mix(vec3(0.,.55,1.),vec3(1.,.2,.14),step(960.,p.x))*max(0.,1.-abs(front-45.)/45.)*step(.001,u_fx.y);
+    }
     vec2 in_=step(u_map.xy,v_uv)-step(u_map.zw,v_uv);
     vec2 edge=min(v_uv-u_map.xy,u_map.zw-v_uv)*vec2(1920.,720.);
     in_*=smoothstep(vec2(0.),vec2(24.),edge);
@@ -638,6 +677,7 @@ void main(){
 function uniforms(s, send) {
     const t = s.track, gearX = s.get('gearWindowX');
     send('u_rail', t.rail);
+    send('u_fx', [t.level, s.shade === undefined ? 1 : s.shade, 0, 0]);
     send('u_mode', [t.closed ? 1 : 0, t.cruise, t.cruiseOn ? 1 : 0, finite(gearX) && gearX > 0 ? gearX : gearWindow.x]);
 }
 // The software preview: the picture with the gauges' fills drawn as plain shapes.
@@ -674,5 +714,5 @@ function preview(s) {
 }
 
 module.exports = { id: 'id8-track', name: 'ID8 M Track', view: { panel: { x: 0, y: 0, w: W, h: H }, source: { x: 0, y: 0, w: W, h: H } },
-    pages: M.pages, names: M.names, mapRect, nativeMapCrop: true, data, prepare, draw, values: () => ({}),
+    pages: M.pages, names: M.names, mapRect, nativeMapCrop: true, sweeps: true, data, prepare, draw, values: () => ({}),
     shader, uniforms, preview };

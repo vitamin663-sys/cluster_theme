@@ -20,6 +20,15 @@ function collector() {
 
 // One owner for Show, Hide, auto-start, vehicle readiness and panel teardown.
 // Both signal decoders can stay warm. Only the selected renderer gets a socket.
+// The change between them, in ms: closing an open widget, going dark, appearing.
+const SWAP = { close: 500, out: 250, in: 450 };
+// A page shown with ID8 M's own opening motion, without writing it down as the driver's choice.
+function goTo(scene, page, now) {
+    const from = scene.page;
+    scene.page = page;
+    const bc = scene.widgets && scene.widgets.bc;
+    if (bc && from !== page && scene.liveBC) bc.begin(from, page, now);
+}
 // ID8 M and ID8 M Track read the same signals for the same widget pages.
 const isId8 = owner => owner === 'id8-m' || owner === 'id8-track';
 class Cluster extends NskEngine {
@@ -131,7 +140,7 @@ class Cluster extends NskEngine {
     }
 
     _bcPress(held, field) {
-        if (this.idv && this.state === 'on' && this.settings.get('bcButton') !== false &&
+        if (this.idv && !this.swap && this.state === 'on' && this.settings.get('bcButton') !== false &&
             this.settings.get('info') !== false && !this._givingWay() && !this.cc.press()) {
             const scene = this.idv, blocked = !!(this.cr && this.cr.blocked);
             scene.next(this.now(), blocked);
@@ -181,9 +190,22 @@ class Cluster extends NskEngine {
         }
         this.pendingLook = null;
         if (next === this.targetLook) {
-            if (this.idv) this.idv.refresh(false);
+            if (this.swap && this.swap.out) this._swapBack();
+            if (this.idv && !this.swap) this.idv.refresh(false);
             return;
         }
+        // Between ID8 M and ID8 M Track the change is shown: the widget closes, the look goes dark, and the other
+        // opens from the default screen to its own widget page. _stepSwap() comes back here when it is dark.
+        if (this._pair(next)) {
+            if (!this.swap || !this.swap.out) {
+                const scene = this.idv, now = this.now(), open = scene.page !== 'default';
+                this.swap = { out: true, at: now, close: open ? SWAP.close : 0, page: scene.page };
+                if (open) goTo(scene, 'default', now);
+                return;
+            }
+            if (!this.swap.ready) return;
+            this.swap = { out: false };
+        } else this.swap = null;
         const same = this._sameSocket(next) && !this.cr.blocked;
         this.targetLook = next;
         try {
@@ -244,6 +266,39 @@ class Cluster extends NskEngine {
             this._openPanel();
             this._collectSoon();
         } catch (e) { this.failSafe('look change: ' + e.message); }
+    }
+
+    // A change between the two ID8 looks on the connection that shows one of them now.
+    _pair(next) {
+        const to = this.familyOfLook(next);
+        return !!this.idv && isId8(this.owner) && isId8(to) && this._sameSocket(next) &&
+            this.settings.get('id8BCMotion') !== false;
+    }
+
+    // The choice went back to the look that was closing: it opens again where it was.
+    _swapBack() {
+        const { page } = this.swap;
+        this.swap = null;
+        if (this.idv) { goTo(this.idv, page, this.now()); this.idv.shade = 1; }
+    }
+
+    // How much of the ID8 scene shows (0 dark .. 1 all of it), and what follows when a part of the change ends.
+    _stepSwap() {
+        const w = this.swap, scene = this.idv;
+        if (!w) return;
+        const t = this.now() - (w.at === undefined ? (w.at = this.now()) : w.at);
+        if (w.out) {
+            scene.shade = 1 - Math.max(0, Math.min(1, (t - w.close) / SWAP.out));
+            if (t >= w.close + SWAP.out) {
+                w.ready = true;
+                this.routeLook();
+            }
+            return;
+        }
+        scene.shade = Math.max(0, Math.min(1, t / SWAP.in));
+        if (t < SWAP.in) return;
+        this.swap = null;
+        if (w.page && w.page !== 'default') goTo(scene, w.page, this.now());
     }
 
     familyOfLook(look) {
@@ -380,6 +435,12 @@ class Cluster extends NskEngine {
         this.sig.showing().catch(e => this.log.warn('IDV7 signals: ' + e));
         this._stepMessages(true);
         const scene = this.idv = new (require('./idv7').Scene)(theme, this.settings, true);
+        if (this.swap && !this.swap.out) {
+            // The new look starts at its default screen, dark; its own page opens once it is all there.
+            this.swap.page = scene.page;
+            scene.page = 'default';
+            scene.shade = 0;
+        }
         scene.update(this._idvInput());
         const t1 = this.now();
         scene.mount(cr);
@@ -476,7 +537,11 @@ class Cluster extends NskEngine {
         const cfg = this.model.cfg;
         const night = cfg.dayNight === 'night' || (cfg.dayNight === 'auto' && this.sig.read().dayNight === 2);
         const level = cfg.brightness * 0.01 * (night ? cfg.nightLevel : 1);
-        this.idv.send(!this._givingWay() && this.sig.healthy(), Math.max(0.2, Math.min(1, level)), this.nativeBar, this.now());
+        const shade = this.idv.shade === undefined ? 1 : this.idv.shade;
+        // ID8 M Track sweeps its picture in and out itself; ID8 M is dimmed.
+        const sweeps = this.idv.adapter.sweeps;
+        this.idv.send(!this._givingWay() && this.sig.healthy(), Math.max(0.2, Math.min(1, level)) * (sweeps ? 1 : shade),
+            this.nativeBar, this.now());
     }
 
     // ID8 M at 60 is the driver's choice: its one layer covers the panel, and the KOMBI redraws all of it for
@@ -530,6 +595,9 @@ class Cluster extends NskEngine {
             }
             if (this.vs.drop()) return this.failSafe('Vehicle switching off');
             this._stepMessages(false);
+            this._stepSwap();
+            // The change above may have replaced the scene; the new one drew itself.
+            if (!this.idv || this.state !== 'on' || !this.cr) return;
             const input = this._idvInput();
             const switching = this.idv.bcInFlight && !this.cr.blocked;
             const started = switching ? this.now() : 0;
