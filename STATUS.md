@@ -1,3 +1,7 @@
+Jan 2 2027 (0.30.9, ID8 M, bench only)
+
+The owner confirmed on the car that the BC transitions of 0.30.6 run and that changing widgets is quicker, but a cut red stripe stayed behind Trip, Map and Media, and a band of the wrong background behind Assisted View. The uploads were clipped around the shared faces in packed panel columns instead of the texture's own, 69 columns off, so the widget's right edge (source x 1216 to 1305) was never sent. Clip after the offset. On the bench every widget opened from any other now matches the one opened first. From Sport display the uploads grow by up to 6 percent, 12 when closing and 26 to Assisted View. Not seen on the car.
+
 Jan 2 2027 (0.30.8, M Track entry, bench only)
 
 The owner's 0.30.7 log: BMW original to M Track took about 2.3 s. Building M Track held the app for about a second (static art 596 ms of it), the car's speed then read as gone, and the show hold ran again. M Track's still pictures are now drawn once per engine scale and numerals setting and kept, and made ahead one at a time while BMW's cluster or ID8 M is up (about 0.6 MiB). After a tick the app itself was late with, speed and rpm back within 500 ms continue the hold that was running; M Track stays hidden while they are missing. Straight back to M Track from M Track no longer waits the hold again. ID8 M's own entry is unchanged. The same log shows MainApp asking the app to shut down once during quick changes (rss 224 MB); the reason is not in the log and is not fixed here. Not seen on the car.

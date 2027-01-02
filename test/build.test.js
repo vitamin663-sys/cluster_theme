@@ -1046,6 +1046,49 @@ test('ID8 M: full and partial frames reproduce all panel pixels below 8 MiB of s
     }
 });
 
+test('ID8 M: after every BC change the widget is the same picture as when it is opened first', () => {
+    const lib = n => require(path.join(stage, 'source/javascript', n));
+    const theme = lib('id8_m'), { Scene } = lib('idv7'), { WIDTH } = lib('id8_atlas');
+    const input = { speed: 0, rpm: 800, stage: 'P', torque: 100, boost: 1, oil: 60, coolant: 60, gearboxOil: 50,
+        tyres: { FL: 2.3, FR: 2.3, RL: 2.5, RR: 2.5 }, pUnit: 'bar', tUnit: 'C', media: { title: 'a', artist: 'b' },
+        driveTrip: { totalKm: 76570, tripKm: 0, unit: 'km/L', average: 9.9, fill: 1 }, assisted: {} };
+    const open = page => {
+        const scene = new Scene(theme, { get: () => undefined }, true), layers = new Map();
+        const cr = { layers, asset: o => { layers.set(9, { w: o.w }); return 9; }, effect: () => 7, bind() {}, uniform() {},
+            pixels(ref, rects, bytes) {
+                const l = layers.get(ref);
+                if (!rects) { l.image = Buffer.from(bytes); return true; }
+                let at = 0;
+                for (const r of rects) for (let y = r.y; y < r.y + r.h; y++, at += r.w * 4) bytes.copy(l.image, (y * l.w + r.x) * 4, at, at + r.w * 4);
+                assert.strictEqual(at, bytes.length);
+                return true;
+            } };
+        scene.page = scene.paintPage = page;
+        scene.update(input);
+        scene.mount(cr);
+        scene.send(true, 1, false, 0);
+        // the widget, source x 681..1305, y 96..540, in the texture's columns; and the shared faces beside it
+        const part = (x, w, y0, y1) => Buffer.concat(Array.from({ length: y1 - y0 }, (_, j) => {
+            const p = ((y0 + j) * WIDTH + x) * 4;
+            return layers.get(9).image.slice(p, p + w * 4);
+        }));
+        return { widget: () => part(441, 471, 96, 540), faces: () => [part(168, 165, 78, 568), part(1098, 66, 78, 568)],
+            go(to) { scene.page = scene.paintPage = to; scene.update(input); scene.send(true, 1, false, 1000); } };
+    };
+    const first = {};
+    theme.pages.forEach(p => { first[p] = open(p); first[p].start = first[p].widget(); });
+    const faces = first.default.faces();
+    for (const from of theme.pages) {
+        const s = open(from);
+        for (const to of theme.pages) {
+            if (to === from || to === 'default') continue;      // closed, the shader shows the shared face there
+            s.go(to);
+            assert.ok(s.widget().equals(first[to].start), from + ' ... ' + to + ': part of an earlier widget stays');
+            s.faces().forEach((f, i) => assert.ok(f.equals(faces[i]), to + ' wrote over the shared faces'));
+        }
+    }
+});
+
 test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selection', () => {
     const lib = n => require(path.join(stage,'source/javascript',n));
     const theme = lib('idv_catalog').findTheme('id8-m');

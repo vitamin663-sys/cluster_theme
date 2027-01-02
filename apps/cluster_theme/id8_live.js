@@ -173,7 +173,7 @@ function changedStrips(data,previous,rects,merge){
     }
     return merge(strips);
 }
-function panelUpdate(art,rects,pack,previous,merge){
+function panelUpdate(art,rects,pack,previous,merge,clip){
     const patches=[];
     let edges=false;
     for(const r of rects){
@@ -183,14 +183,18 @@ function panelUpdate(art,rects,pack,previous,merge){
         if(r.y+h>LOWER&&(r.x<OFFSET||r.x+r.w>OFFSET+WIDTH))edges=true;
         if(end>x)patches.push({x,y:r.y,w:end-x,h});
     }
-    let data=pack(art,patches);
     let dest=patches.map(({x,y,w,h})=>({x:x-OFFSET,y,w,h}));
+    // The shared faces' place is given in the texture's own columns, after OFFSET
+    if(clip)dest=clip(dest);
+    const packed=list=>pack(art,list.map(r=>({x:r.x+OFFSET,y:r.y,w:r.w,h:r.h})));
+    let data=packed(dest);
     if(previous && data.length>150000){
-        const smaller=changedStrips(data,previous,dest,merge);
+        let smaller=changedStrips(data,previous,dest,merge);
+        if(clip)smaller=clip(smaller);
         const size=smaller.reduce((n,r)=>n+r.w*r.h*4,0);
         if(size<data.length*0.9){
             dest=smaller;
-            data=pack(art,dest.map(r=>({x:r.x+OFFSET,y:r.y,w:r.w,h:r.h})));
+            data=packed(dest);
         }
     }
     if(!edges)return {rects:dest,bytes:data};
