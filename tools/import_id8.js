@@ -6,12 +6,15 @@ const fs=require('fs'),path=require('path'),exec=require('child_process').execFi
 const z=require('zlib'),crypto=require('crypto');
 const [file,chrome]=process.argv.slice(2);
 if(!file||!chrome)throw Error('node tools/import_id8.js G87-v34.html headless_shell.exe');
+// v34's text needs Segoe UI, Arial and Malgun Gothic installed (Windows fonts; they are not in this repository).
+// After it: node tools/id8_transition/pack.js
 const source=fs.readFileSync(file,'utf8');
 const hash=crypto.createHash('sha256').update(source).digest('hex');
 const output=path.resolve(__dirname,'../apps/cluster_theme/id8_m_art.js');
 const atlas=require(output);
+const NATIVE=require('../apps/cluster_theme/id8_native');
 const tmp=fs.mkdtempSync(path.join(require('os').tmpdir(),'id8v34-'));
-async function exportLayers(){
+async function exportLayers(N){
     const out={};
     function assert(v,k){if(!v)throw Error(k);return v;}
     stop(true);
@@ -36,7 +39,9 @@ async function exportLayers(){
         }
     }
     // Keep all original transforms, defs, fonts, gradients and clip paths.
-    const raster=async(g,view)=>{
+    // native: v34 drawn straight at the panel's size, the dial at 1.05 as id8_native.js places it, the footer
+    // and the lamps' corner 55 px lower at 1.
+    const raster=async(g,view,native)=>{
         if(view)g.setAttribute('viewBox',view.join(' '));
         const svg=new XMLSerializer().serializeToString(g).replace(/ xmlns="[^"]+" xmlns=/,' xmlns=');
         const img=new Image();
@@ -45,7 +50,11 @@ async function exportLayers(){
         const cv=document.createElement('canvas');
         cv.width=1920;cv.height=720;
         const c=cv.getContext('2d');
-        c.drawImage(img,0,0,1920,720);
+        if(native){
+            const clip=(rects,draw)=>{c.save();c.beginPath();for(const r of rects)c.rect(...r);c.clip();draw();c.restore();};
+            clip([[0,0,1920,535],[187,535,1733,26],[224,561,1696,55]],()=>c.drawImage(img,960-960*1.05,4,1920*1.05,720*1.05));
+            clip([[0,561,224,77],[0,638,1920,82]],()=>c.drawImage(img,0,55,1920,720));
+        }else c.drawImage(img,0,0,1920,720);
         URL.revokeObjectURL(img.src);
         return c;
     };
@@ -83,12 +92,14 @@ async function exportLayers(){
     }
     const base=pageArt('default');
     cut(await raster(base),'base',0,0,1920,720);
+    cut(await raster(base,null,true),'n_base',0,0,1920,720);
     for(const id of header.slice(1)){
         const g=pageArt(id);
         if(id==='tyres'||id==='media'){
             const panel=g.cloneNode(true);
             strip(panel,'#tyreData,#mediaData,#sportStripes');
             cut(await raster(panel),'wide',315,78,1330,524);
+            cut(await raster(panel,null,true),'n_wide',...N.face);
         }
         if(id==='assisted'){
             // v34 composites the gap markings before the grid, shadow and Z4.
@@ -131,8 +142,9 @@ async function exportLayers(){
             [519,607,695].forEach((y,j)=>rows[j].setAttribute('transform','translate(990 '+y+')'));
         }
         const ctx=await raster(g);
-        if(['assisted','map'].includes(id))cut(ctx,id,315,78,1330,524);
-        else cut(ctx,id,681,96,624,444);
+        const native=await raster(g,null,true);
+        if(['assisted','map'].includes(id)){cut(ctx,id,315,78,1330,524);cut(native,'n_'+id,...N.face);}
+        else{cut(ctx,id,681,96,624,444);cut(native,'n_'+id,...N.widget);}
     }
     // Isolate the four original fill paths. Do not crop/resize a preview screenshot.
     for(const [key,x,y,w,h] of [['left',126,65,318,522],['right',1488,65,294,522],['fuel',348,375,144,185],['oil',1470,377,150,185]]){
@@ -242,7 +254,7 @@ async function exportLayers(){
     // Preserve glyph outlines and both exact layout anchors from the preview.
     return {pictures:out,pages:header};
 }
-const html=source+'<script>('+exportLayers.toString()+')().then(out=>document.body.innerHTML="<pre>"+JSON.stringify(out)+"</pre>").catch(e=>document.body.innerHTML="<pre>"+e.stack+"</pre>")</script>';
+const html=source+'<script>('+exportLayers.toString()+')('+JSON.stringify({face:NATIVE.face,widget:NATIVE.widget})+').then(out=>document.body.innerHTML="<pre>"+JSON.stringify(out)+"</pre>").catch(e=>document.body.innerHTML="<pre>"+e.stack+"</pre>")</script>';
 const sheet=path.join(tmp,'v34.html');
 fs.writeFileSync(sheet,html);
 const url=require('url').pathToFileURL(sheet).href;
