@@ -43,12 +43,16 @@ test('the kit build (build.py) accepts app.json and produces the package, in a t
 test('built manifest only permits read attributes and guidance', () => {
     const m = JSON.parse(fs.readFileSync(path.join(stage, 'source/manifest.json'), 'utf8'));
     const mine = Object.keys(H.APP.signals);
-    assert.ok(!Object.keys(m.proxies).some(i=>/tasu/i.test(i)));
+    const oil = 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu';
+    assert.deepStrictEqual(Object.keys(m.proxies).filter(i=>/tasu/i.test(i)),[oil]);
+    assert.deepStrictEqual(m.proxies[oil], {instances:'SystemFunctionsInternalTasuInst1',
+        methods:['sendTasuRequest'], broadcasts:['sendTasuResponse']});
     assert.ok(!fs.existsSync(path.join(stage,'source/javascript/kit/intake.js')));
     const Q = 'de.bmw.infotainment.navigation.guiding.GuidanceEventList';
     mine.forEach((i) => {
         const p = m.proxies[i];
         assert.ok(p && typeof p === 'object', i);
+        if (i === oil) return;
         if (i === Q) {      // the one question the owner allowed (Dec 8 2026): no attribute, no broadcast, the one method
             assert.deepStrictEqual(p, { instances: 'Main_Instance', methods: ['queryContent'] });
             return;
@@ -370,6 +374,7 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
         assert.strictEqual(id8.driveTrip.unit,'km/L');
         assert.strictEqual(id8.driveTrip.fill,12.5/30);
         assert.strictEqual(id8.gearboxOil,78);
+        assert.strictEqual(id8.trackData.gearboxOil,id8.gearboxOil,'single temperature across both receivers');
         assert.deepStrictEqual(require(path.join(stage,'source/javascript/temperatures.js')).temperatureRows(id8).map(r=>r.value),[104,90,78]);
         hu.settings.set('consumptionUnit','l100km');
         feedAverage(125,4);
@@ -642,7 +647,7 @@ test('ID8 M: panel bounds, parked gauge tips, BC redraw and tyre layers', () => 
     const scene=new Scene(theme,{get:()=>undefined,set:()=>{}});
     assert.deepStrictEqual(scene.box,{x:0,y:0,w:1920,h:720});
     assert.strictEqual(scene.box.w*theme.view.source.h,scene.box.h*theme.view.source.w);
-    assert.deepStrictEqual(theme.mapRect,[685,135,597,389]);
+    assert.deepStrictEqual(theme.mapRect,[578,118,816,464]);
     const stopped={speed:0,rpm:0,stage:'P',oil:100,fuel:26};
     scene.update(stopped);
     // Tick locations are measured from the original dial, independent of the BC layout.
@@ -891,6 +896,15 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
         assert.ok(originalTail.equals(replica.slice(672*tex.iw*4)));
         frames.length=0;
     }
+    // Revisit closed, hosted and common backgrounds. The network copy must
+    // match every final byte even when a layout draw erased the previous text.
+    for(const page of ['map','media','default','tyres','map','media','sport','trip','assisted','gmeter','setup','temps','default']){
+        scene.page=page;
+        update({});
+        replay();
+        assert.ok(frames.length===1 && frames[0].length<2000000, page+' redundant layout upload');
+        frames.length=0;
+    }
     const program=scene.fs;
     assert.ok(program.length<7200, 'keep the startup program small');
     assert.ok(!/u_page|u_digits|u_trace|u_road|for\s*\(/.test(program),'no BC code or loops in the dial program');
@@ -912,6 +926,25 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
     select('assisted');
     patchOnly({assisted:{blocks:2,target:true,displayGap:1.6}});
     select('map');
+    update({mapLive:true,route:{active:true,turn:{road:'Seoul',dist:'300',unit:'m',angle:90}}});
+    assert.deepStrictEqual(scene.sent.u_card,[750,110,1219,200]);
+    assert.ok(program.includes('vec2(75.,33.),edge-vec2(flank,0.)'),'ID8 M keeps the map inside the gauge rails');
+    assert.deepStrictEqual(scene.sent.u_map.map((n,j)=>Math.round(n*(j%2?720:1920))),[578,118,1394,582]);
+    assert.deepStrictEqual(scene.mapWindow,theme.mapRect);
+    replay();
+    frames.length=0;
+    update({mapLive:true,route:{active:true,turn:{road:'Seoul',dist:'250',unit:'m',angle:90}}});
+    assert.ok(frames.length===1&&frames[0].length<80000,'only the turn changes over live video');
+    replay();
+    frames.length=0;
+    update({mapLive:true,route:null});
+    assert.deepStrictEqual(scene.sent.u_card,[0,0,0,0]);
+    replay();
+    frames.length=0;
+    update({mapLive:false});
+    assert.strictEqual(scene.mapWindow,null);
+    assert.strictEqual(frames.length,0,'closing the aperture changes only a uniform');
+    assert.ok(program.includes('left?396.:345.'),'shift banks have distinct anchors');
     select('temps');
     patchOnly({oil:127});
     select('tyres');
@@ -932,25 +965,33 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
     assert.strictEqual(scene.sent.u_motion[0],6);
     assert.strictEqual(frames.length,1);
     replay();
-    // A fast tap train counts each key, including wrap and a blocked socket.
+    // A delayed socket must preserve the order, even across wrap.
     scene.profile.enabled=['default','map','sport','temps'];
     scene.profile.remember=false;
-    scene.page='default';
+    select('default');
+    function flushPage(now,expected){
+        scene.settleBC(now,false);
+        assert.strictEqual(scene.page,expected);
+        scene.update(input);
+        scene.send(true,1,false,now);
+        replay();
+        frames.length=0;
+    }
     scene.next(1000,false);
     assert.strictEqual(scene.page,'map');
-    scene.next(1070,false);
-    scene.next(1140,false);
-    scene.settleBC(1180,false);
+    scene.next(1300,true);
+    scene.next(1600,true);
+    scene.settleBC(1650,true);
     assert.strictEqual(scene.page,'map');
-    scene.settleBC(1300,true);
-    assert.strictEqual(scene.page,'map');
-    scene.settleBC(1310,false);
-    assert.strictEqual(scene.page,'temps');
-    scene.next(2000,true);
-    scene.next(2250,true);
-    scene.settleBC(2290,false);
-    assert.strictEqual(scene.page,'map');
-    assert.strictEqual(scene.pendingBC,null);
+    flushPage(1700,'map');
+    flushPage(1720,'map');
+    flushPage(1950,'sport');
+    flushPage(2200,'temps');
+    scene.next(2500,true);
+    scene.next(2750,true);
+    flushPage(2800,'default');
+    flushPage(3050,'map');
+    assert.strictEqual(scene.pendingBC,0);
     assert.strictEqual(scene.fs,program);
     assert.strictEqual(cr.layers.size,2,'one static texture and one panel, no widget layers');
 });
@@ -1012,6 +1053,19 @@ test('ID8 M: independent mode, ten BC pages, direct inputs, bounds and missing-s
     tile.clear('#fb3644');
     const art=cover.album('data:image/png;base64,'+tile.png().toString('base64'));
     assert.ok(art && art.d[0]===251 && art.d[1]===54);
+    const coverURL='data:image/png;base64,'+tile.png().toString('base64');
+    scene.page='media';
+    scene.update({media:{artist:'BLACKPINK'}});
+    scene.update({media:{artist:'BLACKPINK',title:'Song'}});
+    assert.ok(scene.regions.length,'an arriving title redraws the widget');
+    scene.update({media:{artist:'BLACKPINK',title:'Song',cover:coverURL}});
+    assert.ok(scene.regions.length,'a late cover with identical metadata should redraw');
+    const centre=(scene.art.w*235+985)*4;
+    assert.deepStrictEqual(Array.from(scene.art.d.slice(centre,centre+3)),[251,54,68]);
+    scene.update({media:{artist:'BLACKPINK',title:'Song',cover:coverURL}});
+    assert.strictEqual(scene.regions.length,0);
+    scene.update({media:{artist:'BLACKPINK',title:'New'}});
+    assert.strictEqual(scene.album,null,'no previous track cover');
     assert.strictEqual(cover.album('data:image/jpeg;base64,Zm9v'),null);
 });
 

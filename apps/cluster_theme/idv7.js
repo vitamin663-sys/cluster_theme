@@ -88,8 +88,9 @@ function mergeRegions(rects) {
             const cost=w*h-a.w*a.h-b.w*b.h;
             if(cost<best){best=cost; first=i; second=j; joined={x,y,w,h};}
         }
-        // The packed footer may add one more rectangle.
-        if(best>0 && out.length<=15)break;
+        // The packed footer can add one rectangle; the client sends the
+        // full texture when the dirty count reaches sixteen.
+        if(best>0 && out.length<=14)break;
         out[second]=joined;
         out.splice(first,1);
     }
@@ -174,8 +175,17 @@ function shader(bars, view, packedRGB, widgets) {
         'vec2 panel=v_uv*vec2('+box.w+'.,'+box.h+'.)+vec2('+box.x+'.,'+box.y+'.);');
     if(view) {
         // The host supplies the moving map underneath the live BC texture.
-        lines.push('vec2 edge=min(v_uv-u_map.xy,u_map.zw-v_uv)*vec2('+box.w+'.,'+box.h+'.);',
-            'inside *= smoothstep(vec2(0.),vec2(75.,33.),edge);');
+        lines.push('vec2 edge=min(v_uv-u_map.xy,u_map.zw-v_uv)*vec2('+box.w+'.,'+box.h+'.);');
+        if(widgets) {
+            // Follow the two inner gauge rails. Only the fixed instrument
+            // mask changes; the video under it stays on its own native grid.
+            lines.push('float flank=max(abs(panel.y-313.)-13.,0.)*.555;',
+                // Use the previous 75 x 33 px feather on the sloped
+                // aperture itself; don't filter the underlying video.
+                'inside*=smoothstep(vec2(0.),vec2(75.,33.),edge-vec2(flank,0.));',
+                'vec2 card=step(u_card.xy,pixel)-step(u_card.zw,pixel);',
+                'inside.x*=1.-card.x*card.y;');
+        } else lines.push('inside *= smoothstep(vec2(0.),vec2(75.,33.),edge);');
     }
     lines.push(
         'if(u_light.z>0.5 && panel.x>=690. && panel.x<1280. && panel.y>=584.){gl_FragColor=vec4(0.);return;}',
@@ -252,38 +262,43 @@ class Scene {
         if (first || !this.profile || p.start !== this.profile.start || p.remember !== this.profile.remember ||
             !p.enabled.includes(this.page)) {
             this.page = p.remember ? p.last : p.start;
-            this.pendingBC = null;
-            this.lastPress = null;
+            this.pendingBC = 0;
+            this.bcInFlight = false;
+            this.lastBCFrame = null;
         }
-        if (this.pendingBC && !p.enabled.includes(this.pendingBC)) this.pendingBC = null;
+        if (this.profile && p.enabled.join(',') !== this.profile.enabled.join(',')) this.pendingBC = 0;
         this.profile = p;
     }
-    // Count every press but never build an intermediate face behind a blocked
-    // upload. Only a burst gets a quiet period; a single press is immediate.
+    // Advance from the page actually selected. A blocked socket can defer
+    // presses, but must not turn two separate taps into a jump of two pages.
+    bcBusy(now, blocked) {
+        // Maintain the stalk's existing minimum tap interval on recovery too.
+        // Otherwise two queued frames may appear just one render tick apart.
+        return blocked || this.bcInFlight || (finite(now) && finite(this.lastBCFrame) &&
+            now >= this.lastBCFrame && now-this.lastBCFrame < require('./nsk_bc').AGAIN_MS);
+    }
     next(now, blocked) {
-        const p = this.profile, a = p.enabled;
-        if (a.length < 2) return;
-        const selected = a[(a.indexOf(this.pendingBC || this.page) + 1) % a.length];
-        const burst = finite(now) && finite(this.lastPress) && now >= this.lastPress && now-this.lastPress < 175;
-        this.lastPress = now;
-        if (this.widgets && (blocked || burst)) {
-            this.pendingBC = selected;
-            this.bcReady = burst ? now+105 : now;
-        } else {
-            this.page = selected;
-            this.pendingBC = null;
+        if (this.profile.enabled.length < 2) return;
+        if (this.widgets && (this.pendingBC || this.bcBusy(now, blocked))) {
+            this.pendingBC++;
+            return;
         }
+        this.advanceBC();
+        this.bcInFlight = !!this.widgets;
+    }
+    advanceBC() {
+        const p = this.profile, a = p.enabled;
+        this.page = a[(a.indexOf(this.page) + 1) % a.length];
         if (p.remember) {
             const all = this.get('bcWidgets') || {}, key = this.adapter.id;
-            this.settings.set('bcWidgets', Object.assign({}, all, { [key]: Object.assign({}, all[key], { last: selected }) }));
+            this.settings.set('bcWidgets', Object.assign({}, all, { [key]: Object.assign({}, all[key], { last: this.page }) }));
         }
     }
     settleBC(now, blocked) {
-        if (!this.pendingBC || blocked) return;
-        if (now >= this.bcReady || now < this.lastPress) {
-            this.page = this.pendingBC;
-            this.pendingBC = null;
-        }
+        if (!this.pendingBC || this.bcBusy(now, blocked)) return;
+        this.pendingBC--;
+        this.advanceBC();
+        this.bcInFlight = true;
     }
     // Restore only changed areas. A speed or BC update never uploads the whole panel.
     patch(id, rect, value, draw, surface) {
@@ -359,8 +374,9 @@ class Scene {
         this.regions = [];
         this.sent = {};
     }
-    send(visible, brightness, nativeBar) {
+    send(visible, brightness, nativeBar, now) {
         const cr = this.cr, r = this.ref;
+        this.frameBytes = 0;
         if (this.regions.length) {
             let rects = this.regions.map(x=>x.rect), bytes;
             if (this.packedRGB) {
@@ -374,12 +390,19 @@ class Scene {
                     return {x:left,y,w:Math.ceil((x+w)/4)*3-left,h};
                 });
                 if (this.widgets) {
-                    const packed = require('./id8_live').panelUpdate(this.art,rects,packRGB);
+                    const asset = this.sentPage!==this.activePage && cr.layers && cr.layers.get(this.asset);
+                    const packed = require('./id8_live').panelUpdate(this.art,rects,packRGB,asset && asset.image,mergeRegions);
                     rects = packed.rects;
                     bytes = packed.bytes;
                 } else bytes = packRGB(this.art,rects);
             } else bytes = this.regions.length===1 ? this.regions[0].bytes : Buffer.concat(this.regions.map(x=>x.bytes));
+            if (rects.length) this.frameBytes = bytes.length;
             if (rects.length && !cr.pixels(this.asset,rects,bytes)) throw Error('IDV7 frame rejected');
+        }
+        this.sentPage = this.activePage;
+        if (this.bcInFlight && this.activePage===this.page) {
+            this.bcInFlight = false;
+            this.lastBCFrame = finite(now) ? now : Date.now();
         }
         const uniform = (k, v) => {
             if (this.sent[k] && v.length===this.sent[k].length && v.every((x,i)=>this.sent[k][i]===x)) return;

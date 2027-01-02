@@ -1,6 +1,12 @@
 # Cluster Theme
 
-**Status: 0.30.3, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+**Status: 0.30.4, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+
+## ID8 M · 0.30.4
+
+The 816 × 464 map window follows the gauges and fades at the edges. The next-turn card stays in front. The two RPM light banks use independent anchors. The media page also reads current phone metadata and cover images. The optional gearbox oil reader is restricted to two fixed temperature reads and falls back to BasicDataSet. Check service availability in the log.
+
+Overlapping BC stalk reports count once. ID8 M submits each selected page in order when the socket drains. Background changes compare the composed panel against the last upload. Bench only.
 
 ## ID8 M · 0.30.3
 

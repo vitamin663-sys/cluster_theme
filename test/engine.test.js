@@ -367,8 +367,9 @@ test('subscribes only to the whitelisted fields (read-only), nothing else is cal
         'de.bmw.infrastructure.VehicleCondition': ['VehicleCondition', 'vehicleConditionNoCrc'],     // 0.18.1: the copy without a CRC
         'de.bmw.infotainment.vehicle.TPMS': ['statusTyrePressure', 'statusTyreTemperature'],     // Dec 5 2026: the tyres' temperatures (M)
         'de.bmw.infotainment.KombiIF': ['statusBordcomputerAverage', 'statusBordcomputerTravelData', 'statusMenuCCMessage', 'statusRangeTankStatus'],     // 0.23.1: BMW's own messages listed
+        'de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer': ['currentItemMetadata'],
         'de.bmw.infotainment.hmi.hmimediastate.HmiMediaState': ['coverArt', 'playerMetadata', 'trackProgress'],
-        'de.bmw.infrastructure.analytics.BasicDataSet': ['basicDataSet'],              // 0.8.0: the gearbox oil (subscribed, never polled)
+        'de.bmw.infrastructure.analytics.BasicDataSet': ['basicDataSet'],              // 0.8.0: the gearbox oil (subscribe and refresh on providers with a getter)
         'de.bmw.dass.GapVehicleAhead': ['DataFrontVehicle'],
         'de.bmw.infotainment.displaydataserver.DisplayDataServer': ['functionalLibraryData'],      // 0.9.0: the cruise control, the speed limit sign
         'de.bmw.infotainment.displaydata.DisplayDataServer2': ['functionalLibraryData'],
@@ -378,7 +379,7 @@ test('subscribes only to the whitelisted fields (read-only), nothing else is cal
         'de.bmw.infotainment.navigation.guiding.Guidance': ['guidanceState', 'guidingProvider'],  // 0.9.10: a route runs (BMW's navigation); 0.9.14: whose route
         'de.bmw.infotainment.misc.MDrive': ['dataDisplayGearbox'],                                 // 0.10.1: the cluster's gearbox programme (subscribed, never polled)
     });
-    const NAMED = { [f.sig.I.MEDIA]: 'HMI_CID', [f.sig.I.CARPLAY]: 'CarPlayManagerInst1', [f.sig.I.GUIDANCE]: 'Main_Instance' };
+    const NAMED = { 'de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer': 'CarPlayMedia', [f.sig.I.MEDIA]: 'HMI_CID', [f.sig.I.CARPLAY]: 'CarPlayManagerInst1', [f.sig.I.GUIDANCE]: 'Main_Instance' };
     f.sig.calls.forEach((c) => assert.strictEqual(c.inst, NAMED[c.iface] || '1', c.iface + ' instance'));
     assert.strictEqual(f.sig.queries.length, 0, 'no question asked without a route');
     // polled (a getter read, never a write): the speed and the engine values every second (0.19.1), the tyres and the trip computer 10 s
@@ -389,7 +390,7 @@ test('subscribes only to the whitelisted fields (read-only), nothing else is cal
     ['speed', 'rpm', 'flow'].forEach((k) => assert.ok(poll[{ speed: f.sig.I.V2, rpm: f.sig.I.CDS, flow: f.sig.I.CDS2 }[k]] * 1.9 < S.LIMITS[k], k));
     assert.strictEqual(poll[f.sig.I.TPMS], 10000);
     assert.strictEqual(poll[f.sig.I.KOMBI], 10000);
-    assert.strictEqual(poll[f.sig.I.BDS], undefined);
+    assert.strictEqual(poll[f.sig.I.BDS], 5000);
     assert.deepStrictEqual([poll[f.sig.I.CARPLAY], poll[f.sig.I.GUIDANCE]], [2000, 2000], '0.9.14: the route flags re-read (a firmware may send no change)');
     await f.done();
 });
@@ -489,6 +490,27 @@ test('the gearbox programme: the one the cluster shows (MDrive) wins; without it
 });
 
 // 0.10.1 (the owner, Dec 9 2026: the lane assistant on, nothing of it shown): every new lane keeping value is in the log, whatever else came
+test('late album files cannot replace a new song or a matching HMI image', () => {
+    const { MediaFeed } = require('../shared/cluster_media');
+    const todo=[];
+    const f=new MediaFeed(Date.now,(path,done)=>todo.push(done));
+    const info=(name,n)=>({trackId:n,firstLineText:name,firstLineType:3});
+    const item=name=>[{key:3,value:name},{key:17,value:{stringValue:'/tmp/song.jpg'}}];
+    const jpeg=Buffer.from([255,216,255,219]);
+    f.feed('playerMetadata',info('First',20));
+    f.item(item('First'));
+    f.feed('playerMetadata',info('Second',21));
+    todo.shift()(jpeg);
+    assert.strictEqual(f.snapshot().cover,'');
+    f.item(item('Second'));
+    assert.strictEqual(todo.length,1);
+    todo.shift()(jpeg);
+    assert.ok(f.snapshot().cover.indexOf('data:image/jpeg;base64,')===0);
+    f.feed('playerMetadata',info('Third',22));
+    f.item(item('Another'));
+    assert.strictEqual(todo.length,0);
+});
+
 test('front media: metadata, time, chunked art and track changes', async () => {
     const Signals = require('../shared/nsk_signals');
     const fake = H.makeSignals(), s = new Signals({ signals: fake, log: H.makeLog() });
@@ -499,6 +521,10 @@ test('front media: metadata, time, chunked art and track changes', async () => {
     send('trackProgress', { elapsed: 160000, total: 265000, trackId: 7 });
     assert.deepStrictEqual([read().title,read().artist,read().position,read().duration], ['Test','Artist',160,265]);
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aBTkAAAAASUVORK5CYII=', 'base64');
+    send('coverArt', {trackId:7, coverArt:{data:{type:'Buffer',data:Array.from(png)}}});
+    assert.strictEqual(read().cover,'data:image/png;base64,'+png.toString('base64'));
+    send('playerMetadata', {trackId:7, firstLineType:'ARTIST',firstLineText:'Artist'});
+    assert.strictEqual(read().title,'Test','a partial artist event must not clear the title');
     for (const offset of [12,0]) send('coverArt', { trackId: 7, totalSize: png.length, offset, data: offset ? png.slice(12) : png.slice(0,12) });
     assert.strictEqual(read().cover, 'data:image/png;base64,' + png.toString('base64'));
     send('playerMetadata', { sink: 1, firstLineText: 'Other' });
@@ -511,6 +537,26 @@ test('front media: metadata, time, chunked art and track changes', async () => {
     assert.strictEqual(read().position,10);
     send('trackProgress', { hasProgress: false });
     assert.strictEqual(read().duration,0);
+    send('playerMetadata', { trackId: 9, firstLineType: 1, firstLineText: 'BLACKPINK' });
+    fake.feed('de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer','currentItemMetadata', {metadata:[
+        {key:3,value:{stringValue:'Song 1'}}, {key:{name:'ARTIST'},value:'BLACKPINK'}
+    ]});
+    assert.strictEqual(read().title,'Song 1');
+    send('coverArt', {trackId:9, data:png.toString('base64')});
+    send('playerMetadata', {trackId:9, firstLineType:1, firstLineText:'BLACKPINK'});
+    assert.ok(read().cover && read().title==='Song 1','artist-only refresh keeps this song and art');
+    send('coverArt', {trackId:10, data:png});
+    send('playerMetadata', {trackId:10, firstLineType:{value:1}, firstLineText:'BLACKPINK',
+        thirdLineType:'TITLE', thirdLineText:'Song 2'});
+    assert.strictEqual(read().title,'Song 2');
+    assert.strictEqual(read().cover, 'data:image/png;base64,'+png.toString('base64'));
+    send('playerMetadata', {trackId:11, firstLineText:'Song 3'});
+    assert.strictEqual(read().cover,'');
+    send('playerMetadata', {trackId:11, firstLineText:'New'});
+    assert.strictEqual(read().cover,'');
+    send('coverArt', {trackId:11,coverArt:{data:png.subarray(0,12),totalSize:png.length,offset:0}});
+    send('coverArt', {trackId:11,coverArt:{data:png.subarray(12),totalSize:png.length,offset:12}});
+    assert.strictEqual(read().cover,'data:image/png;base64,'+png.toString('base64'));
     s.stop();
 });
 

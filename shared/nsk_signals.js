@@ -4,10 +4,9 @@
  *
  *   - A fixed whitelist (WHITELIST below) of SOME/IP fields. Every field is only SUBSCRIBED to (plus the one initial read
  *     the kit's watch() does when the provider appears; `pollMs` repeats that same read for a few slow, state-like
- *     fields). Nothing is ever written, no method is called here, no diagnostic or CAN traffic of ours exists.
- *   - It uses `ctx.signals.watch` ONLY. The kit's signals.js that ships with this app is itself cut down to watch(), hasNative() and
- *     (0.9.10, the owner's OK) query() for ONE question, the route's turns (GuidanceEventList.queryContent, asked by shared/nsk_route.js),
- *     so there is no setter or other method call to reach even by mistake. test/safety.test.js scans the shipped sources for anything else.
+ *     fields). No vehicle writes. The kit has two fixed read exceptions:
+ *     route content in nsk_route.js and the owner-approved EGS oil temperature.
+ *     Neither the theme nor a setting can provide a transport payload.
  *   - Per signal: { value, valid, age }. A value that is out of range is not valid. A cyclic signal (rpm, speed) older than
  *     its limit is not valid, EXCEPT that a standstill value of 0 stands while its provider is up (the car notifies on
  *     change, so a parked car says nothing): the moment it moves, a notification arrives; and if the provider goes away the
@@ -44,6 +43,7 @@ const KOMBI = 'de.bmw.infotainment.KombiIF';
 const KOMBI2 = 'de.bmw.infotainment.KombiInterface_2';           // 0.24.0: BMW's own messages with their words
 const DOORS = 'de.bmw.body.DoorsWindowsRoofMirrors';               // 0.24.0: the switches of the doors, the tailgate, the bonnet
 const MEDIA = 'de.bmw.infotainment.hmi.hmimediastate.HmiMediaState';
+const PLAYER = 'de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer';
 // 0.8.0, the warm-up line: the gearbox oil temperature from the car's analytics data set (cauliflowermossgrape/idrive7-apps warmup, MIT: some cars
 // send it there, some hold it at one number). Read only, like everything here; the gearbox unit itself is never asked.
 const BDS = 'de.bmw.infrastructure.analytics.BasicDataSet';
@@ -91,8 +91,9 @@ const WHITELIST = {
         statusMenuCCMessage: 'rs' },               // 0.23.1: the numbers of BMW's own messages listed (shared/nsk_messages.js)
     [KOMBI2]: { ccList: 'rs', newCCMessage: 'rs' },     // 0.24.0: their words and colours (drawn on the look; watched only while Neskuchno shows: LATE)
     [DOORS]: { CentralLockingSystemAndPanelStatus: 's', CentralLockingSystemAndPanelStatus2: 's' },     // 0.24.0: the switches of the doors, the tailgate, the bonnet
+    [PLAYER]: { currentItemMetadata: 'rs' },
     [MEDIA]: { playerMetadata: 'rs', trackProgress: 'rs', coverArt: 'rs' },
-    [BDS]: { basicDataSet: 's' },                  // 0.8.0: the gearbox oil temperature (warm-up)
+    [BDS]: { basicDataSet: 'rs' },                  // 0.8.0: the gearbox oil temperature (warm-up)
     [DDS]: { functionalLibraryData: 'rs' },        // 0.9.0: the cruise control and the speed limit sign
     [DDS2]: { functionalLibraryData: 'rs' },
     [LIGHT]: { StatusFunctionsIndicators: 's', StatusFunctionsIndicators2: 's', Indicators: 's', IndicatorSteeringColumn: 's', IndicatorSteeringColumnComplete: 's' },     // 0.9.4: the BC button (its presses turn the widgets' pages)
@@ -104,13 +105,13 @@ const WHITELIST = {
  *  makes BMW's installer refuse the whole app, bimmer-lab/apps issue #29). app.json "_instances" says the same. */
 // 0.24.0: watched only while Neskuchno shows: another project's app for this unit saw another app disturbed while it watched KombiInterface_2 in the background
 const LATE = { [KOMBI2]: true };
-const INSTANCES = { [MEDIA]: 'HMI_CID', [GUIDANCE]: 'Main_Instance', [CARPLAY]: 'CarPlayManagerInst1' };       // 0.9.10: the guidance's, CarPlay's
+const INSTANCES = { [PLAYER]: 'CarPlayMedia', [MEDIA]: 'HMI_CID', [GUIDANCE]: 'Main_Instance', [CARPLAY]: 'CarPlayManagerInst1' };       // 0.9.10: the guidance's, CarPlay's
 // fields re-read now and then (the same read as the initial one, a getter, never a write). The car sends a value only when it
 // changes, so a steady speed or temperature would otherwise go quiet; 0.3.0 polls the speed every 2 s and the engine values every
 // 5 s, as the other apps for this unit do (their notes: a parked or cruising car sends no speed samples). 0.19.1: the speed and the rpm
 // every second: a value nothing but the read refreshes came back at 2 s and a little, just past its own age limit (LIMITS), and blinked to a
 // dash at a steady speed; at a second one lost read is no dash either.
-const POLL_MS = { [VINFO]: 2000, [FES]: 2000, [VEHICLE]: 5000, [VEHICLE2]: 1000, [CDS]: 1000, [CDS2]: 1000, [TPMS]: 10000, [KOMBI]: 10000, [DDS]: 5000, [DDS2]: 5000,
+const POLL_MS = { [BDS]: 5000, [VINFO]: 2000, [FES]: 2000, [VEHICLE]: 5000, [VEHICLE2]: 1000, [CDS]: 1000, [CDS2]: 1000, [TPMS]: 10000, [KOMBI]: 10000, [DDS]: 5000, [DDS2]: 5000,
     [GUIDANCE]: 2000, [CARPLAY]: 2000 };       // 0.9.14: the route flags (a firmware may not send their changes)
 
 // age limits in ms: cyclic signals are short, slow ones long, state-like ones have none (0)
@@ -361,6 +362,8 @@ class Signals {
         this.lead = new (require('./cluster_lead').Lead)(this.now);
         this.gMeter = new (require('./cluster_gmeter').GMeter)(this.now);
         this.program = 'D';
+        this.egsReader = this.egsSample = null;
+        this.egsNext = this.egsFailures = 0;
         this.gbFirst = null;          // the gearbox oil temperature counts only once it has moved from the first value (some cars hold one number)
         this.gbMoved = false;
         this.started = false;
@@ -390,8 +393,48 @@ class Signals {
     /** 0.19.1: the car says it has no value for a key now (NONE_MS); only the message that gave the last value can say so. */
     _none(key, src) { const s = this.store[key]; if (s && s.none === null && s.src === src) s.none = this.now() + NONE_MS; }
 
+    // Shared by all themes. Poll only with a visible panel and recent,
+    // live engine data. Never wait for a response on the draw loop.
+    _oilWanted() {
+        if (!this.lateN || !this.started || !this.healthy()) return false;
+        const rev = this.sig('rpm');
+        return rev.valid && rev.age >= 0 && rev.age <= 2000 && rev.value > 0;
+    }
+    _pollOil() {
+        const t = this.now();
+        if (this.egsBusy || t < this.egsNext || !this._oilWanted()) return;
+        if (!this.ctx.signals || typeof this.ctx.signals.gearboxOilReader !== 'function') return;
+        if (!this.egsReader) this.egsReader = this.ctx.signals.gearboxOilReader(() => this._oilWanted());
+        const link = this.egsReader;
+        this.egsBusy = true;
+        this.egsNext = t + 5000;
+        const done = sample => {
+            if (this.egsReader !== link) return;
+            this.egsBusy = false;
+            if (!this._oilWanted()) return;
+            if (sample && Number.isInteger(sample.c) && sample.c >= -40 && sample.c <= 160) {
+                this.egsSample = { c:sample.c, at:this.now() };
+                this.egsFailures = 0;
+                this._once('oil EGS '+sample.source, 'gearbox oil: EGS '+sample.source+' '+sample.c+' C');
+            } else if (++this.egsFailures >= 3) {
+                this.egsNext = this.now() + 60000;
+                this._once('EGS no answer','gearbox oil: EGS unavailable, using BasicDataSet when valid');
+                this._closeOil();
+            }
+        };
+        try { Promise.resolve(link.sample()).then(done, () => done(null)); }
+        catch (e) { done(null); }
+    }
+    _closeOil() {
+        if (this.egsReader) this.egsReader.close();
+        this.egsReader = this.egsSample = null;
+        this.egsFailures = 0;
+        this.egsBusy = false;
+    }
+
     /** 0.19.1: once a second: a provider back after more than GONE_MS away: its state-like values (no age limit) are none until sent again. */
     _watchProviders() {
+        this._pollOil();
         if (this.vehicle) this.vehicle.refresh(this.now());
         if (!this._up(MEDIA)) {
             this.media.reset();
@@ -596,10 +639,17 @@ class Signals {
             CentralLockingSystemAndPanelStatus2: (v) => this.onMessages('doors', v, '2'),
         };
         handlers[BDS] = { basicDataSet: (v) => {
-            const r = v && v.valueTemperatureTransmissionOil;
-            this._once('gearbox oil', 'gearbox oil (BasicDataSet): raw ' + JSON.stringify(r) + ', fields ' + Object.keys(v || {}).length);
-            const g = gearboxOf(r);
-            if (g === null) return this._none('gearbox');
+            const sample = v && (v.basicDataSet || v);
+            let r = sample && sample.valueTemperatureTransmissionOil;
+            if (r && typeof r === 'object') r = r.value;
+            if (typeof r === 'string' && /^[0-9]{1,3}$/.test(r)) r = Number(r);
+            const g = Number.isInteger(r) ? gearboxOf(r) : null;
+            if (g === null) {
+                this._once('gearbox missing', 'gearbox oil: no valid BasicDataSet sample, raw=' +
+                    (isNum(r) ? r : typeof r));
+                return this._none('gearbox');
+            }
+            this._once('gearbox oil', 'gearbox oil: BasicDataSet ' + g + ' C');
             if (this.gbFirst === null) this.gbFirst = g;
             if (Math.abs(g - this.gbFirst) >= 1 && !this.gbMoved) { this.gbMoved = true; this.log.info('gearbox oil: it moves (' + this.gbFirst + ' -> ' + g + ' C): used from now'); }
             // The live temperature readout accepts the first valid sample.
@@ -659,13 +709,26 @@ class Signals {
             guidanceState: (v) => { const x = guidingOf(v); navLog('BMW guidance', v, x); this._put('navBmw', x || 'none'); },
             guidingProvider: (v) => { const x = providerOf(v); navLog('guiding provider', v, x); this._put('navProvider', x || 'none'); },     // 0.9.14
         };
+        const publishSong = () => {
+            this._put('title', this.media.title);
+            this._put('artist', this.media.artist);
+        };
+        handlers[PLAYER] = { currentItemMetadata: v => {
+            if (this.media.item(v)) {
+                publishSong();
+                this._once('phone media tags', 'media: phone metadata received, title=' +
+                    !!this.media.itemData.title + ', file=' + !!this.media.itemData.file);
+            }
+        } };
         handlers[MEDIA] = {};
         Object.keys(WHITELIST[MEDIA]).forEach(field => {
             handlers[MEDIA][field] = v => {
                 if (!this.media.feed(field, v)) return;
+                if (field === 'coverArt') this._once('media bytes', 'media: HMI cover event received');
                 if (field === 'playerMetadata') {
-                    this._put('title', this.media.title);
-                    this._put('artist', this.media.artist);
+                    publishSong();
+                    if (!this.media.title && this.media.artist) this._once('media missing title',
+                        'media: artist only, line types ' + [v.firstLineType, v.secondLineType, v.thirdLineType].join('/'));
                 }
             };
         });
@@ -705,10 +768,13 @@ class Signals {
     }
     hiding() {
         this.lateN = 0;
+        this._closeOil();
         Object.keys(LATE).forEach((iface) => { const s = this.subs[iface]; delete this.subs[iface]; try { if (s && s.shutdown) s.shutdown(); } catch (e) { /* gone */ } });
     }
 
     stop() {
+        this.lateN = 0;
+        this._closeOil();
         if (this.vehicle) this.vehicle.stop();
         if(this.closeLead)this.closeLead(); this.lead.inputs={}; this.msa.reset(); this.turns.reset(); this.timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); this.timers = []; }
 
@@ -760,12 +826,26 @@ class Signals {
             showAutoHold: autoHold === 'holding' };
     }
 
+    _freshOil() {
+        const age = this.egsSample ? this.now() - this.egsSample.at : -1;
+        return age >= 0 && age < 20000 ? this.egsSample.c : null;
+    }
+
+    gearboxOil() {
+        const value = this._freshOil();
+        if (value !== null) return value;
+        const bds = this.sig('gearbox');
+        return bds.valid ? bds.value : null;
+    }
+
     /** What the model gets: null for everything that is not valid. */
     read() {
         if (!this._up(LIGHT)) this.turns.reset();
         const g = (k) => { const r = this.sig(k); return r.valid ? r.value : null; };
         const n = (k) => { const x = g(k); return isNum(x) ? x : null; };       // 'none' (the car said so) is null
         if (!this._up(GAP)) delete this.lead.inputs.Radar;
+        const directOil = this._freshOil();
+        const gearboxOil = directOil === null ? g('gearbox') : directOil;
         const stage = g('stage');
         const gear = g('gear');
         // the assistants: while the car warns (a critical cruise control, a yellow or red steering wheel, the evasive steering warning) BMW's own
@@ -783,8 +863,8 @@ class Signals {
             turnSignals: this.turns.read(this._up(CDS2)),
             rpm: g('rpm'), speed: g('speed'), coolant: g('coolant'), oil: g('oil'),
             stage: stage, gear: gear, program: g('program') || this.program, driveMode: g('driveMode'), dayNight: g('dayNight'), boost: g('boost'),
-            torque: g('torque'), gearboxOil: g('gearbox'),
-            gearbox: this.gbMoved ? g('gearbox') : null,  // warm-up ignores a stuck provider
+            torque: g('torque'), gearboxOil,
+            gearbox: directOil !== null || this.gbMoved ? gearboxOil : null,  // warm-up ignores a stuck provider
             // the info block
             tyres: { FL: n('tyreFL'), FR: n('tyreFR'), RL: n('tyreRL'), RR: n('tyreRR') }, pUnit: g('pUnit'),
             tyreTemps: { FL: n('tyreTFL'), FR: n('tyreTFR'), RL: n('tyreTRL'), RR: n('tyreTRR') }, tUnit: g('tUnit'),      // in degC; shown in tUnit

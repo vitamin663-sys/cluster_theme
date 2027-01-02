@@ -50,7 +50,11 @@ function loadConfig(iface) {
  * opts.pollMs: also re-read those fields that often while the provider is available - for
  * fields a car may not notify (BMW's x_call only ever reads TPMS, it never subscribes).
  */
+const OIL_BUS = 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu';
+const oilAccess = Object.freeze({});
 async function watch(iface, instance, handlers, log, opts) {
+    // Keep the transport proxy private to the fixed temperature reader.
+    if (iface === OIL_BUS && (!opts || opts.oilAccess !== oilAccess)) throw Error('private temperature reader');
     const res = { iface, available: false, proxy: null, error: null, shutdown: () => Promise.resolve() };
     if (!someip) { res.error = 'someip native module not available'; return res; }
     try {
@@ -85,7 +89,7 @@ async function watch(iface, instance, handlers, log, opts) {
 }
 
 /*
- * Neskuchno 0.9.10 (the owner's OK, Dec 8 2026: "разрешаю queryContent"): ONE method call, and only it. The car's guidance keeps the
+ * Neskuchno 0.9.10 (the owner's OK, Dec 8 2026: "разрешаю queryContent"): the single navigation lookup admitted by query(). The fixed owner-approved gearbox oil reader is separate. The car's guidance keeps the
  * route's next turns in a list that is read by asking for it (GuidanceEventList.queryContent: a question, it changes nothing; other apps for
  * this unit read CarPlay's turns so). QUERIES names the only interface and method that can be asked; anything else is refused before the
  * native binding is touched. Its proxy is made once and kept (made again after QUERY_FAILS failures in a row).
@@ -113,7 +117,90 @@ function query(iface, instance, method, params, timeoutMs) {
     });
 }
 
-/* Neskuchno: this copy of the kit's signals.js is READ-ONLY by construction. proxy / call / set / on / onAvailable of the
- * upstream file (method calls and field writes) are removed on purpose, so an app built on this kit has no write path to the
- * car at all. Only watch() (subscribe + getValue), query() (the one question above) and hasNative() remain. */
-module.exports = { watch, query, QUERIES, loadConfig, hasNative: () => !!someip };
+// Fixed read-only exception requested for the temperature panel.
+// Signal names, EGS identifiers and one-byte scales checked against
+// cauliflowermossgrape/idrive7-apps, apps/redline/gearbox.js (MIT).
+// No caller can supply a service, address, DID, payload or native proxy.
+let oilNext = 0;
+function gearboxOilReader(active) {
+    if (typeof active !== 'function') throw Error('oil reader needs a vehicle-state guard');
+    const ids = [0x6000, 0xDA12];
+    let client = null, opening = null, reply = null, stopped = false;
+    let preferred = 0, busy = false;
+
+    function receive(event) {
+        if (!reply || !event) return;
+        if (event.errorCode != null && event.errorCode !== 0 && event.errorCode !== 'NO_ERROR') return;
+        const frame = event.udsResponse || event;
+        const b = frame instanceof ArrayBuffer ? new Uint8Array(frame) : frame;
+        if (!b || b.length < 12 || b[2] === 0x7f || b[6] !== 0x18) return;
+        if (b[9] === 0x7f && b[10] === 0x22 && b[11] !== 0x78) {
+            reply.finish(null);
+            return;
+        }
+        if (b.length < 13 || b[9] !== 0x62 || b[10] !== (reply.id >> 8) || b[11] !== (reply.id & 255)) return;
+        const raw = b[12];
+        const c = raw - (reply.id === 0x6000 ? 40 : 48);
+        reply.finish(Number.isInteger(raw) && raw >= 0 && raw < 255 && c >= -40 && c <= 160 ? c : null);
+    }
+
+    function ask(id) {
+        return new Promise(resolve => {
+            const finish = value => {
+                if (!reply || reply.finish !== finish) return;
+                clearTimeout(timer);
+                reply = null;
+                resolve(value);
+            };
+            const timer = setTimeout(() => finish(null), 1800);
+            reply = { id, finish };
+            nativeTick(() => {
+                if (stopped || !active() || !reply || reply.finish !== finish || !client.available) return finish(null);
+                return client.proxy.callMethod('sendTasuRequest', {
+                    sourceAddress: 0xF2, targetAddress: 0x18, serviceID: 0x22, subroutineID: 0,
+                    udsDataLength: 2, udsData: Buffer.from([id >> 8, id & 255]), deadlockTime: 0
+                }, 1500);
+            }).then(result => {
+                const status = result && typeof result === 'object' ? result.TasuErrorEnum : result;
+                if (status != null && [0,1,'NO_ERROR','REQUEST_PENDING'].indexOf(status) < 0) finish(null);
+            }, () => finish(null));
+        });
+    }
+
+    async function sample() {
+        const now = Date.now();
+        if (busy || stopped || now < oilNext || !someip || !active()) return null;
+        busy = true;
+        oilNext = now + 5000;
+        try {
+            if (!client) {
+                opening = watch(OIL_BUS, 'SystemFunctionsInternalTasuInst1',
+                    { sendTasuResponse: receive }, null, { requireSubscription:true, oilAccess });
+                client = await opening;
+            }
+            if (stopped || client.error || !client.proxy || !client.available) return null;
+            for (const index of [preferred, 1-preferred]) {
+                if (stopped || !active() || !client.available) break;
+                const c = await ask(ids[index]);
+                if (c !== null && !stopped) {
+                    preferred = index;
+                    return { c, source: ids[index].toString(16).toUpperCase() };
+                }
+            }
+            return null;
+        } finally {
+            busy = false;
+        }
+    }
+    function close() {
+        if (stopped) return;
+        stopped = true;
+        if (reply) reply.finish(null);
+        if (opening) opening.then(link => link.shutdown()).catch(() => {});
+    }
+    return Object.freeze({ sample, close });
+}
+
+// No configurable calls or write operations. Navigation is still the only
+// method accepted by query(); the independent oil reader exposes no proxy.
+module.exports = { watch, gearboxOilReader, query, QUERIES, loadConfig, hasNative: () => !!someip };

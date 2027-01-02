@@ -36,13 +36,41 @@ const LOGS = 60;              // lines a Show
 const LAYER = /^layer (\d+) video of (.+) on (\w+), [^:]*: (\w+)(?: - .*)?$/;
 const STATS = /^\s.*?(\d+) sent, (\d+) unchanged, (\d+) within threshold, (\d+) superseded\b/;
 
+// Keep the host fixed for the whole visit. A host change forces the
+// producer to start a new video layer and send an initial whole picture.
+function hostOptions(rect, targets, crop) {
+    const opts = { target:'map', x:rect[0], y:rect[1], w:rect[2], h:rect[3], shown:true };
+    // The stock iDrive 7 map is 1088x480. Select an even, centred region
+    // with one source pixel per panel pixel. Leave custom map sizes alone.
+    if (crop && /(?:^|[, ])map:1088x480(?:[, ]|$)/.test(targets || '')) {
+        opts.src_x = (1088-opts.w)/2;
+        opts.src_y = (480-opts.h)/2;
+        opts.src_w = opts.w;
+        opts.src_h = opts.h;
+    }
+    return opts;
+}
+
+// Optional counters in the same status reply we already use for liveness.
+// The write count measures submissions, not the phone or display refresh rate.
+const DETAIL = /, (\d+) failed [(]\d+ [^)]+[)], (\d+) KB, .*?, (\d+) packed, (\d+) back to exact, (\d+) budget holds/;
+const CAP = /^upload: cap (\d+) KB[/]s/m;
+const REPORT_MS = 10000;
 /** The videos in the service's status text: [{ id, app, target, state, any, fresh }] (any: frames offered; fresh: pictures that changed). A video
  *  whose counters are not there is left out: nothing is known of it. */
-function videos(text) {
+function videos(text, detailed) {
     const out = [], lines = String(text).split(/\r?\n/);
     for (let i = 0; i + 1 < lines.length; i++) {
         const l = LAYER.exec(lines[i]), s = l && STATS.exec(lines[i + 1]);
-        if (s) out.push({ id: l[1], app: l[2], target: l[3], state: l[4], any: +s[1] + +s[2] + +s[3] + +s[4], fresh: +s[1] + +s[3] });
+        if (!s) continue;
+        const v = { id:l[1], app:l[2], target:l[3], state:l[4],
+            any:Number(s[1])+Number(s[2])+Number(s[3])+Number(s[4]), fresh:Number(s[1])+Number(s[3]) };
+        if (detailed) {
+            const d = DETAIL.exec(lines[i+1]);
+            if (d) v.stats = { sent:+s[1], held:+d[5], failed:+d[1], kb:+d[2], packed:+d[3],
+                exact:+d[4], dropped:+s[4], quiet:+s[3] };
+        }
+        out.push(v);
     }
     return out;
 }
@@ -60,6 +88,7 @@ class MapWindow {
     /** A new connection, or none: nothing is hosted and nothing is known (the service ends a host with its connection). */
     reset() {
         this.state = 'off';
+        this.report = null;
         this.hosting = '';            // the service's word on our host: live, waiting
         this.app = '';                // the source asked for
         this.seen = {};               // layer id -> { any, fresh, anyAt, freshAt, target }
@@ -70,6 +99,7 @@ class MapWindow {
         this.stillMs = 0;             // how long the car has moved under an unchanged picture
         this.lastStep = 0;
         this.logs = 0;
+        this.samples = 0;
         this.why = 'no source';
     }
 
@@ -96,13 +126,40 @@ class MapWindow {
 
     /** The service's status text. */
     onStatus(text) {
-        const now = this.now(), list = videos(text), seen = {};
+        const now = this.now(), list = videos(text,true), seen = {};
         list.forEach((v) => {
-            const w = this.seen[v.id], same = w && w.target === v.target;      // (moved to another target: known anew)
+            const w = this.seen[v.id], same = w && w.target === v.target && w.app === v.app;      // (moved to another target: known anew)
             seen[v.id] = { app: v.app, target: v.target, state: v.state, any: v.any, fresh: v.fresh,
                 anyAt: same ? (v.any !== w.any ? now : w.anyAt) : -Infinity, freshAt: same ? (v.fresh !== w.fresh ? now : w.freshAt) : -Infinity };
         });
         this.seen = seen;
+        if (this.state === 'live') {
+            const live = list.find(v => v.app===this.app && v.target==='panel' && v.state==='shown');
+            if (live && live.stats) {
+                const cap = CAP.exec(text);
+                this._report(live.id,live.stats,now,cap && cap[1]);
+            } else this.report = null;
+        }
+    }
+
+    _report(id, stats, now, limit) {
+        const last = this.report;
+        if (!last || last.id !== id || now < last.at || stats.sent < last.data.sent || stats.kb < last.data.kb) {
+            this.report = { id, at:now, data:stats };
+            return;
+        }
+        const ms = now - last.at;
+        if (ms < REPORT_MS) return;
+        const diff = key => stats[key] - last.data[key];
+        this.report = { id, at:now, data:stats };
+        if (!diff('sent') && !diff('held') && !diff('failed') && !diff('dropped')) return;
+        // Reserve the transition log budget for opens, closes and failures.
+        if (this.samples >= LOGS) return;
+        this.samples++;
+        this.log.info('map window: stats ' + Math.round(ms/1000) + 's sent=' + (diff('sent')*1000/ms).toFixed(1) +
+            '/s map=' + Math.round(diff('kb')*1000/ms) + 'KB/s cap=' + (limit||'?') +
+            ' packed=' + diff('packed') + ' exact=' + diff('exact') + ' held=' + diff('held') +
+            ' replaced=' + diff('dropped') + ' quiet=' + diff('quiet') + ' failed=' + diff('failed'));
     }
 
     /** The source on `map` whose frames come, or null. Shown or not: under the panel its own target may be anything but stalled. */
@@ -128,6 +185,7 @@ class MapWindow {
     }
 
     _end(why) {
+        this.report = null;
         this.state = 'off';
         this.hosting = '';
         this.stillMs = 0;
@@ -143,7 +201,7 @@ class MapWindow {
     }
 
     /** Every tick. want: the setting is on and HORIZON shows, settled and not giving way; speed: km/h or null. */
-    step(want, speed, rect = RECT) {
+    step(want, speed, rect = RECT, nativeCrop) {
         const now = this.now(), dt = this.lastStep ? Math.min(1000, Math.max(0, now - this.lastStep)) : 0;
         this.lastStep = now;
         if (!want) {
@@ -160,7 +218,7 @@ class MapWindow {
             this.at = now;
             this.why = 'asking';
             this._say('asking for the map of ' + s.app);
-            if (this.host(rect) === false) this.refused('the client did not take it');
+            if (this.host(rect, nativeCrop && this.app === 'waze-on-cluster') === false) this.refused('the client did not take it');
             return;
         }
         const p = this._picture();
@@ -193,4 +251,4 @@ class MapWindow {
     status() { return 'map window ' + this.state + (this.state === 'live' ? ' (' + this.app + ')' : ' (' + this.why + ')'); }
 }
 
-module.exports = { MapWindow, videos, RECT, ASK_MS, STALE_MS, FROZEN_MS, WAIT_MS };
+module.exports = { MapWindow, hostOptions, videos, RECT, ASK_MS, STALE_MS, FROZEN_MS, WAIT_MS };

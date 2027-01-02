@@ -1,3 +1,9 @@
+Jan 2 2027 (0.30.4, ID8 M, bench only)
+
+ID8 M: retain the turn overlay above the hosted 816 × 464 map. Fade along the gauge rails and use a centred 1:1 crop for the standard 1088 × 480 Maps on Cluster feed. Correct the right shift-light anchor. Merge media tags with the front screen, handle incomplete artist-only events and isolate covers by track. With owner approval the shared receiver reads two fixed EGS oil-temperature identifiers from the gearbox when the engine is running and the panel is on. Source selection and timing are bench-tested; car responses and map video composition remain unverified.
+
+The owner reports normal startup and smooth running on 0.30.3, but BC changes can take 1–3 seconds or skip a page. Neither QR excerpt records the raw button edges. Overlapping press reports with releases 500 ms apart reproduced a double step on the bench. Pair them before dispatch, submit one BC change per writable frame and trim packed updates against the last frame. Log accepted inputs, pending count, payload and build/write time. Vehicle latency and the actual input sequence remain unverified.
+
 Jan 2 2027 (0.30.3, ID8 M, bench only)
 
 The owner reported a factory cluster blackout and recovery with Map on Cluster off on 0.30.2. The log shows display service loss about two seconds after ID8 M appeared. The cause is unconfirmed. Reduce the startup shader to the instruments and move the selected BC page to the head unit. Use changed strips for different faces, split sport bars from readings and coalesce rapid BC redraws under pressure. Keep the display-loss fail-safe active. Vehicle stability and frame rate remain unverified.

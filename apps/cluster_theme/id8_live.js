@@ -41,7 +41,7 @@ class LivePanel {
 function shader(a) {
     const size=WIDTH+'.,'+a.height+'.';
     return `
-uniform vec4 u_motion, u_gear, u_left, u_right, u_cruise, u_shift, u_lit, u_fuel, u_oil;
+uniform vec4 u_card, u_motion, u_gear, u_left, u_right, u_cruise, u_shift, u_lit, u_fuel, u_oil;
 vec4 texel(float i) {
     float y=floor((i+.5)/${WIDTH}.);
     return texture2D(u_art,(vec2(i-y*${WIDTH}.,y)+.5)/vec2(${size}));
@@ -118,7 +118,8 @@ vec3 instruments(vec3 rgb,vec2 p){
     }
     if(p.y>=12.&&p.y<37.&&u_shift.x>0.){
         float local=left?p.x:1919.-p.x;
-        float n=floor((local-396.)/48.64);
+        // Right anchors are measured from 1846, not the mirror of 464.
+        float n=floor((local-(left?396.:345.))/48.64);
         float x=floor(floor((464.+57.*n)*1600./2250.+.5)*1.2+.5);
         if(!left)x=1920.-floor(floor((1846.-57.*n)*1600./2250.+.5)*1.2+.5);
         float k=u_shift.y>.5||n>=u_shift.x?0.:n==6.||u_shift.x==8.?1.:2.;
@@ -137,7 +138,41 @@ function fullPanel(art,pack) {
     ends.copy(b,ROWS*WIDTH*4);
     return b;
 }
-function panelUpdate(art,rects,pack){
+// The layout and its BC overlay can overwrite each other in one update.
+// Compare the final packed colours to the client's existing panel copy.
+// Work in four-byte texels; a patch must never include the sprite rows.
+function changedStrips(data,previous,rects,merge){
+    const before=new Uint32Array(previous.buffer,previous.byteOffset,WIDTH*ROWS);
+    const after=new Uint32Array(data.buffer,data.byteOffset,data.length/4);
+    const strips=[];
+    let pos=0;
+    for(const r of rects){
+        for(let row=0;row<r.h;row+=32){
+            let min=r.w,max=-1,top=-1,bottom=-1;
+            const end=Math.min(r.h,row+32);
+            for(let j=row;j<end;j++){
+                const dst=(r.y+j)*WIDTH+r.x;
+                let lo=0,hi=r.w-1;
+                while(lo<=hi && after[pos+lo]===before[dst+lo])lo++;
+                if(lo<=hi){
+                    while(hi>lo && after[pos+hi]===before[dst+hi])hi--;
+                    if(top<0)top=j;
+                    bottom=j;
+                    min=Math.min(min,lo);
+                    max=Math.max(max,hi);
+                }
+                pos+=r.w;
+            }
+            if(top>=0){
+                // Three texels hold four RGB pixels. Align both ends before packing.
+                const x=r.x+min-min%3, end=r.x+Math.ceil((max+1)/3)*3;
+                strips.push({x,y:r.y+top,w:end-x,h:bottom-top+1});
+            }
+        }
+    }
+    return merge(strips);
+}
+function panelUpdate(art,rects,pack,previous,merge){
     const patches=[];
     let edges=false;
     for(const r of rects){
@@ -147,8 +182,16 @@ function panelUpdate(art,rects,pack){
         if(r.y+h>LOWER&&(r.x<OFFSET||r.x+r.w>OFFSET+WIDTH))edges=true;
         if(end>x)patches.push({x,y:r.y,w:end-x,h});
     }
-    const data=pack(art,patches);
-    const dest=patches.map(({x,y,w,h})=>({x:x-OFFSET,y,w,h}));
+    let data=pack(art,patches);
+    let dest=patches.map(({x,y,w,h})=>({x:x-OFFSET,y,w,h}));
+    if(previous && data.length>150000){
+        const smaller=changedStrips(data,previous,dest,merge);
+        const size=smaller.reduce((n,r)=>n+r.w*r.h*4,0);
+        if(size<data.length*0.9){
+            dest=smaller;
+            data=pack(art,dest.map(r=>({x:r.x+OFFSET,y:r.y,w:r.w,h:r.h})));
+        }
+    }
     if(!edges)return {rects:dest,bytes:data};
     const tail=Buffer.alloc(SIDE_ROWS*WIDTH*4);
     pack(art,[{x:0,y:LOWER,w:OFFSET,h:ROWS-LOWER},

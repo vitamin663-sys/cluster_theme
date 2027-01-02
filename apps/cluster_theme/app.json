@@ -2,7 +2,7 @@
   "id": "cluster_theme",
   "title": "Cluster Theme",
   "description": "Cluster Theme for iDrive 7. Neskuchno offers M, ID8 Sport and five more by hand (ID8, Curve, Amber, HORIZON, POKER). Includes ID8 M, plus Chicane by Raslin777. Assign a look to each driving mode or select M Track Custom directly. Bench preview only. Do not run other cluster apps at the same time.",
-  "version": "0.30.3",
+  "version": "0.30.4",
   "vendor": "vitamin663-sys",
   "loggingId": "CTHM",
   "autostart": true,
@@ -114,6 +114,11 @@
       "CentralLockingSystemAndPanelStatus2": "s",
       "_optional": "the switches of the doors, the tailgate and the bonnet: an open one is said on the look where BMW's list has no message for it"
     },
+    "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
+      "_instances": "CarPlayMedia",
+      "currentItemMetadata": "rs",
+      "_optional": "current track title and cover from the phone when the HMI sends only the artist"
+    },
     "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
       "_instances": "HMI_CID",
       "playerMetadata": "rs",
@@ -121,8 +126,18 @@
       "coverArt": "rs",
       "_optional": "now playing in the info block (the trip shows instead)"
     },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ],
+      "_optional": "EGS transmission oil temperature only, with the regular signal as fallback"
+    },
     "de.bmw.infrastructure.analytics.BasicDataSet": {
-      "basicDataSet": "s",
+      "basicDataSet": "rs",
       "_optional": "the gearbox oil temperature for the warm-up line (it then goes by the engine oil only)"
     },
     "de.bmw.dass.GapVehicleAhead": {"DataFrontVehicle":"s","_optional":"Front radar distance for Assisted View"},

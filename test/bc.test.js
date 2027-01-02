@@ -46,7 +46,7 @@ test('a long press is left to BMW; the other field\'s copy of a press and a boun
     b.at(1000).feed(F1, st(64)); b.feed(F2, st(64));
     b.at(BcButton.LONG_MS).feed(F1, st(0)); b.feed(F2, st(0));
     assert.strictEqual(b.got.length, 0, 'held 1 s: BMW\'s own');
-    assert.strictEqual(b.longs, 2);
+    assert.strictEqual(b.longs, 1, 'both signals reported one hold');
     assert.ok(b.said.some((l) => /a long press, left to BMW/.test(l)));
     b.at(1000).feed(F1, st(64)); b.at(5).feed(F2, st(64));
     b.at(200).feed(F1, st(0)); b.at(20).feed(F2, st(0));             // the same press from the second field, 20 ms later
@@ -55,6 +55,16 @@ test('a long press is left to BMW; the other field\'s copy of a press and a boun
     assert.strictEqual(b.got.length, 1, 'the bounce');
     b.at(400).feed(F1, st(64)); b.at(120).feed(F1, st(0));           // a second press after it
     assert.strictEqual(b.got.length, 2);
+});
+
+test('one BC press spans a delayed mirror release, then a new tap still counts', () => {
+    const b = button();
+    b.feed(F1, st(0)); b.feed(F2, st(0));
+    b.at(100).feed(F1, st(64)); b.at(20).feed(F2, st(64));
+    b.at(90).feed(F1, st(0)); b.at(500).feed(F2, st(0));
+    assert.deepStrictEqual(b.got, [[110, F1]]);
+    b.at(10).feed(F2, st(64)); b.at(90).feed(F2, st(0));
+    assert.deepStrictEqual(b.got, [[110, F1], [90, F2]]);
 });
 
 test('a button already held as the app starts is no press, unless it is first seen down well after the start', () => {

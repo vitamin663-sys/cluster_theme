@@ -159,10 +159,58 @@ test('signals: the torque and the gearbox oil decode; the gearbox oil counts onl
         assert.strictEqual(s.read().gearbox, null);
         fake.gearboxOil(41);
         assert.strictEqual(s.read().gearbox, 41, 'it moved: it counts');
+        fake.feed(fake.I.BDS,'basicDataSet',{basicDataSet:{valueTemperatureTransmissionOil:{value:'125'}}});
+        assert.strictEqual(s.read().gearboxOil,77,'nested byte from a getter');
         fake.torque(280);
         assert.strictEqual(s.read().torque, 280);
         s.stop();
     });
+});
+
+test('one shared oil source: panel and engine gating, expiry, fallback and stop', async () => {
+    let now = 10000, asks = 0, stops = 0;
+    const fake = H.makeSignals();
+    fake.gearboxOilReader = active => ({
+        sample: async () => {
+            assert.ok(active());
+            return ++asks === 1 ? { c:69, source:'6000' } : null;
+        },
+        close: () => { stops++; }
+    });
+    const s = new Signals({signals:fake,log:H.makeLog()},{now:()=>now});
+    await s.start();
+    function poll(rpm) {
+        fake.speed(0); fake.rpm(rpm);
+        s._watchProviders();
+        return new Promise(resolve=>setImmediate(resolve));
+    }
+    fake.gearboxOil(38);
+    await poll(900);
+    assert.strictEqual(asks,0,'hidden');
+    await s.showing();
+    await poll(0);
+    assert.strictEqual(asks,0,'engine off');
+    await poll(950);
+    assert.strictEqual(asks,1);
+    assert.strictEqual(s.read().gearboxOil,69);
+    assert.strictEqual(s.read().gearbox,69);
+    fake.gearboxOil(44);
+    now+=4999;
+    await poll(930);
+    assert.strictEqual(asks,1);
+    for(let k=0;k<3;k++){ now+=5000; await poll(930); }
+    assert.strictEqual(asks,4);
+    assert.strictEqual(stops,1);
+    assert.strictEqual(s.read().gearboxOil,44);
+    now+=10000; await poll(930);
+    assert.strictEqual(asks,4,'retry cooldown');
+    now+=60000; await poll(930);
+    assert.strictEqual(asks,5);
+    s.hiding();
+    assert.strictEqual(stops,2);
+    now+=53000; await poll(930);
+    assert.strictEqual(s.read().gearboxOil,null,'expired temperature is unknown');
+    s.stop();
 });
 
 run('warmup.test.js').then((n) => process.exit(n ? 1 : 0));

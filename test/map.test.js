@@ -81,6 +81,44 @@ test('the status text: videos with their app, target, state and counters; other 
     assert.deepStrictEqual(Map_.videos(''), []);
 });
 
+test('ID8 M hosts a centred 1:1 iDrive 7 crop only with a standard Maps on cluster source', () => {
+    const r = [578,118,816,464], t = 'map:1088x480,panel:1920x720,hud:800x480';
+    let clock=0, request;
+    const app='waze-on-cluster';
+    const m = new Map_.MapWindow({now:()=>clock,log:H.makeLog(),host:(r0,c)=>{ request=Map_.hostOptions(r0,t,c); }});
+    const note = n => 'layer 8 video of '+app+' on map, content z 0: shown\n  '+n+' sent, 0 unchanged, 0 within threshold, 0 superseded';
+    m.onStatus(note(1));
+    clock+=500;
+    m.onStatus(note(2));
+    m.step(true,0,r,true);
+    const plain={target:'map',x:578,y:118,w:816,h:464,shown:true};
+    assert.deepStrictEqual(request,Object.assign({},plain,{src_x:136,src_y:8,src_w:816,src_h:464}));
+    assert.deepStrictEqual(Map_.hostOptions(r,'map:1024x480,panel:1920x720',true),plain);
+    assert.deepStrictEqual(Map_.hostOptions(r,t,false),plain);
+    assert.deepStrictEqual(Map_.hostOptions(Map_.RECT,t).target,'map');
+});
+
+test('map: renderer counter deltas are per video and include the shared cap and budget holds', () => {
+    const lines=[];
+    let clock=0;
+    const m=new Map_.MapWindow({now:()=>clock,log:{info:v=>lines.push(v)}});
+    m.state='live';
+    m.app='waze-on-cluster';
+    const sample=(n,id=5)=>'upload: cap 4500 KB/s (ceiling 5500, floor 2000): ready\n'+
+        'layer '+id+' video of '+m.app+' on panel, content z 0: shown\n  '+(n*240)+' sent, 3 unchanged, '+
+        (n*2)+' within threshold, '+(n*60)+' superseded, 0 settled, 0 failed (0 refused), '+(n*34100)+
+        ' KB, 0 whole, 3 partial, 6 rects, '+(n*190)+' packed, '+n+' back to exact, '+(n*4)+' budget holds';
+    m.onStatus(sample(1));
+    clock=10000;
+    m.onStatus(sample(2));
+    assert.strictEqual(lines.length,1);
+    assert.ok(lines[0].includes('sent=24.0/s map=3410KB/s cap=4500 packed=190 exact=1 held=4 replaced=60 quiet=2 failed=0'));
+    assert.strictEqual(m.logs,0,'diagnostics preserve the transition log budget');
+    clock=20000;
+    m.onStatus(sample(0,8));
+    assert.strictEqual(lines.length,1,'restart resets the baseline');
+});
+
 test('off by default, and never asked for without a service that hosts, in another look, or without a source whose frames come', async () => {
     assert.strictEqual(H.APP.settings.filter((s) => s.key === 'mapWindow')[0].default, false);
     for (const o of [{ settings: { mapWindow: false } }, { hello: { host_layers: 0 } }, { settings: { manualMode: 'AMBER' } }]) {

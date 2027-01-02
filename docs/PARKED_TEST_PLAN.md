@@ -10,6 +10,8 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 # Часть 1. По-русски
 
+0.30.4. На стенде проверьте один шаг BC при задержке второго сигнала на 500 мс и порядок страниц при задержке передачи. Сверьте ID8 BC input и ID8 BC sent. На стоянке проверьте обе полосы переключения на стендовых данных, подсказку поверх карты, исполнителя, название и обложку при смене песни. Для EGS сверьте журнал и показание с сервисным прибором.
+
 0.30.3. Только на стенде. Проверьте запуск ID8 M, смену страниц BC при задержке передачи, фон карты и помощи водителю, возврат к штатному экрану. При потере изображения остановите проверку и сохраните журнал.
 
 0.30.2. В положении P сравните ID8 M с M Track Custom. Проверьте штатную букву передачи при переключении BC, старт-стоп, стояночный тормоз, Auto Hold, указатели поворота и края шкал. Проверьте карту при потере сигнала и возврат к штатному экрану. Если показания перекрыты, прекратите проверку. Проверьте обе стрелки поворотов, корейские названия улиц и композиций, средний расход BC1 в обеих единицах и три температуры при первом пуске.
@@ -249,6 +251,8 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 ---
 
 # Part 2. English
+
+0.30.4. On the bench, delay the mirror BC release by 500 ms. Check one page per tap, including socket stalls, map entry and exit, and wrap. Match ID8 BC input to ID8 BC sent and verify the visible page. Check both shift banks on simulated RPM, turn card visibility over the moving map, map signal loss, title and cover across song changes. Parked with the engine already running and the theme visible, compare the gearbox reading with a reference and check the source in the log. Hide the panel and confirm polling ends.
 
 0.30.3. Bench only. Check ID8 M startup, rapid BC selection with a stalled socket, sport readings, map and assistance backgrounds, and factory handoff. Stop on any display loss and retain the log.
 

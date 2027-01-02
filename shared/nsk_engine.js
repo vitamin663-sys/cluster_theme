@@ -46,7 +46,7 @@ const textfont = require('./nsk_textfont');
 const textfontM = require('./nsk_textfont_m');      // 0.6.0: the M look's squared numerals and words
 const { Fitter } = require('./nsk_fit');              // 0.19.1: titles and streets made to fit their text layers
 const BcButton = require('./nsk_bc');                // 0.9.4: the BC button's presses turn the widgets' pages
-const { MapWindow } = require('./nsk_map');           // 0.19.0: the phone's map in HORIZON's window (setting mapWindow, off by default)
+const { MapWindow, hostOptions } = require('./nsk_map');           // 0.19.0: the phone's map in HORIZON's window (setting mapWindow, off by default)
 const { BmwMessages } = require('./nsk_messages');      // 0.23.1: when BMW's own messages need their place
 const Route = require('./nsk_route');                // 0.9.10: the route's next turn (the one question the owner allowed), for the widgets' route card
 
@@ -223,7 +223,7 @@ class NskEngine {
             wanted: () => this.state === 'on' && this._routeWanted(), why: () => this.sig.routeWhy() });
         // 0.19.0: the map window: asks cluster-render for the map target's video under our layers, and gives it back
         this.map = new MapWindow({ log: this.log, now: this.now,
-            host: (r) => (this.cr ? this.cr.host('panel', { target: 'map', x: r[0], y: r[1], w: r[2], h: r[3], shown: true }) : false),
+            host: (r, crop) => (this.cr ? this.cr.host('panel', hostOptions(r,this.cr.targets,crop)) : false),
             unhost: () => { try { if (this.cr) this.cr.unhost('map'); } catch (e) { /* gone */ } } });
         this.stopped = false;
         this.settings.onChange(() => this._settingsChanged());

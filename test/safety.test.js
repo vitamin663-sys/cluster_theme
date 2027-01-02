@@ -18,10 +18,17 @@ const OWN = ['apps/cluster_theme/main.js', 'shared/nsk_engine.js', 'shared/nsk_m
 // the one question the owner allowed (Dec 8 2026, "разрешаю queryContent"): the route's next turn; nothing else may be asked
 const ASK = { 'de.bmw.infotainment.navigation.guiding.GuidanceEventList': ['queryContent'] };
 
-test('manifest allows only subscribed fields and route lookup', () => {
-    assert.ok(!Object.keys(APP.signals).some(k=>/tasu/i.test(k)), 'no intake sensor channel');
+const OIL = 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu';
+const OIL_PROXY = { _instances:'SystemFunctionsInternalTasuInst1', _methods:['sendTasuRequest'], _broadcasts:['sendTasuResponse'] };
+
+test('manifest allows only subscribed fields, route lookup and the two EGS oil readings', () => {
+    assert.deepStrictEqual(Object.keys(APP.signals).filter(k=>/tasu/i.test(k)),[OIL]);
+    assert.deepStrictEqual(APP.signals[OIL],Object.assign({},OIL_PROXY,{
+        _optional:'EGS transmission oil temperature only, with the regular signal as fallback'
+    }));
     const got = {};
     Object.keys(APP.signals).forEach((i) => {
+        if (i === OIL) return;
         if (ASK[i]) {         // 0.9.10: GuidanceEventList, asked by nsk_route.js: its instance and the one method, nothing to read or watch
             assert.deepStrictEqual(APP.signals[i]._methods, ASK[i], i + ' methods');
             assert.strictEqual(APP.signals[i]._instances, Route.INST);
@@ -58,10 +65,10 @@ test('nsk_signals refuses a field that is not whitelisted', async () => {
     try { assert.throws(() => s.start(), /not whitelisted/); } finally { S.WHITELIST['de.bmw.infotainment.vehicle.CDS'].statusEngineSpeed2 = saved; }
 });
 
-test('only watch() and the one question of the kit signals binding are used; the shipped kit signals.js has no write path', () => {
+test('only subscriptions, route lookup and the fixed gearbox oil reader are shipped', () => {
     const all = code('kit/runtime/signals.js');
     const exp = /module\.exports\s*=\s*\{([^}]*)\}/.exec(all)[1].split(',').map((x) => x.trim().split(':')[0]).filter(Boolean).sort();
-    assert.deepStrictEqual(exp, ['QUERIES', 'hasNative', 'loadConfig', 'query', 'watch']);
+    assert.deepStrictEqual(exp, ['QUERIES', 'gearboxOilReader', 'hasNative', 'loadConfig', 'query', 'watch']);
     // 0.9.10: query() asks only what QUERIES names (its first line refuses anything else), and QUERIES is the one allowed question
     assert.deepStrictEqual(require('../kit/runtime/signals').QUERIES, ASK);
     const q = /\nfunction query\(iface, instance, method, params, timeoutMs\) \{\n([\s\S]*?)\n\}\n/.exec(all);
@@ -71,8 +78,21 @@ test('only watch() and the one question of the kit signals binding are used; the
     assert.ok(Object.isFrozen(require('../kit/runtime/signals').QUERIES) && Object.isFrozen(require('../kit/runtime/signals').QUERIES[Route.IFACE]), 'QUERIES cannot grow');
     assert.strictEqual((q[1].match(/callMethod/g) || []).length, 1, 'one method call');
     assert.ok(/p\.callMethod\(method, /.test(q[1]), 'the method asked is the one checked');
-    const k = all.replace(q[0], '\n');           // everything else: as strict as before
-    assert.ok(!/callMethod/.test(k), 'no method call outside query()');
+    const oil = /\nfunction gearboxOilReader\(active\) \{\n([\s\S]*?)\n\}\n/.exec(all);
+    assert.ok(oil);
+    assert.strictEqual((oil[1].match(/callMethod/g)||[]).length,1);
+    assert.ok(!/\b(?:broadcast|changeSession|setValue|setField|subscribeToMethod|sendRequest)\s*\(/.test(oil[1]));
+    assert.ok(oil[1].includes('const ids = [0x6000, 0xDA12];'));
+    assert.ok(oil[1].includes('sourceAddress: 0xF2, targetAddress: 0x18, serviceID: 0x22, subroutineID: 0,'));
+    assert.ok(oil[1].includes('udsDataLength: 2, udsData: Buffer.from([id >> 8, id & 255]), deadlockTime: 0'));
+    assert.ok(oil[1].includes('return Object.freeze({ sample, close });'));
+    assert.ok(!/\.(setValue|setField|invoke|fire|write|sendRequest)\s*\(/.test(oil[1]));
+    assert.ok(oil[1].includes("client.proxy.callMethod('" + OIL_PROXY._methods[0] + "', {"));
+    assert.strictEqual((oil[1].match(/\bask\(/g)||[]).length,2);
+    assert.ok(oil[1].includes('await ask(ids[index])'));
+    assert.ok(oil[1].includes('for (const index of [preferred, 1-preferred])'));
+    const k = all.replace(q[0], '\n').replace(oil[0], '\n');           // everything else: as strict as before
+    assert.ok(!/callMethod/.test(k), 'no method call outside the two fixed readers');
     const methods = {};
     k.replace(/\bp\.(\w+)\s*\(/g, (m, n) => { methods[n] = 1; return m; });
     k.replace(/\bproxy\.(\w+)\s*\(/g, (m, n) => { methods[n] = 1; return m; });
@@ -82,7 +102,7 @@ test('only watch() and the one question of the kit signals binding are used; the
     const sg = code('shared/nsk_signals.js');
     const uses = {};
     sg.replace(/ctx\.signals\.(\w+)/g, (m, n) => { uses[n] = 1; return m; });
-    assert.deepStrictEqual(Object.keys(uses), ['watch']);
+    assert.deepStrictEqual(Object.keys(uses).sort(), ['gearboxOilReader','watch']);
     // nsk_route.js asks the one question and nothing else of the binding
     const rt = code('shared/nsk_route.js');
     const ru = {};
@@ -96,6 +116,80 @@ test('only watch() and the one question of the kit signals binding are used; the
         assert.ok(!/signals\.(proxy|call|set|on|onAvailable)\b/.test(c), f + ' reaches a method of the signals binding');
         assert.ok(!/\bsetValue\b|\bcallMethod\b|\bsendRequest\b|buildProxy|require\(['"]someip['"]\)/.test(c.replace(/ui\.setValue/g, '')), f);
     });
+});
+
+test('EGS: only the two fixed oil reads, matching replies, single flight, rate and cancellation', async () => {
+    const requests = [];
+    let active = false, ms = 200000, event, closed = 0;
+    const proxy = {
+        init: async () => {}, isAvailable: () => true,
+        subscribe: ev => {
+            assert.strictEqual(ev.name,OIL_PROXY._broadcasts[0]);
+            event = ev.onReceive;
+        },
+        callMethod: async (name, payload) => {
+            assert.strictEqual(name, OIL_PROXY._methods[0]);
+            requests.push(payload);
+        },
+        shutdown: () => { closed++; }
+    };
+    const runtime = { exports:{} };
+    const mock = n => {
+        if (n === 'fs') return { readFileSync: ()=>'{"fields":{}}' };
+        if (n === 'someip') return { buildProxy: async (cfg, instance) => {
+            assert.strictEqual(instance,OIL_PROXY._instances);
+            return proxy;
+        } };
+        return require(n);
+    };
+    require('vm').runInNewContext(rd('kit/runtime/signals.js'),{
+        module:runtime,require:mock,__dirname,Buffer,Date:{now:()=>ms},setImmediate,setTimeout,clearTimeout
+    });
+    const api = runtime.exports;
+    await assertReject(api.watch(OIL,OIL_PROXY._instances,{}));
+    function assertReject(p) {
+        return p.then(()=>assert.fail('raw access'), e=>assert.ok(/private temperature/.test(e.message)));
+    }
+    const link=api.gearboxOilReader(()=>active);
+    assert.deepStrictEqual(Object.keys(link).sort(),['close','sample']);
+    assert.strictEqual(await link.sample(),null);
+    async function sent(n) {
+        for(let i=0;i<25 && requests.length<n;i++)await new Promise(resolve=>setImmediate(resolve));
+        assert.strictEqual(requests.length,n);
+        const q = requests[n-1];
+        const id = n===1 || n===2 ? [0x60,0] : [0xda,0x12];
+        assert.deepStrictEqual(JSON.parse(JSON.stringify(q)),{
+            sourceAddress:0xF2,targetAddress:0x18,serviceID:0x22,subroutineID:0,
+            udsDataLength:2,udsData:{type:'Buffer',data:id},deadlockTime:0
+        });
+    }
+    const answer = (unit,id,raw) => event({udsResponse:Buffer.from([0,0,0,0,0,0,unit,0,0,0x62,id>>8,id&255,raw])});
+    active=true;
+    const a=link.sample(0x77);
+    await sent(1);
+    assert.strictEqual(await link.sample(),null,'no overlap');
+    answer(0x12,0x6000,120);
+    answer(0x18,0xda12,140);
+    answer(0x18,0x6000,105);
+    assert.strictEqual((await a).c,65);
+    ms+=4999;
+    assert.strictEqual(await link.sample(),null);
+    ms++;
+    const b=link.sample();
+    await sent(2);
+    answer(0x18,0x6000,255);
+    await sent(3);
+    answer(0x18,0xda12,129);
+    assert.strictEqual((await b).c,81);
+    ms+=5000;
+    const c=link.sample();
+    await sent(4);
+    link.close();
+    answer(0x18,0xda12,129);
+    assert.strictEqual(await c,null);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.strictEqual(closed,1);
+    assert.strictEqual(await link.sample(),null);
 });
 
 test('the kit refuses any other question before the native binding is touched (0.9.10)', async () => {

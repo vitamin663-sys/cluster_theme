@@ -68,6 +68,13 @@ class BcButton {
         if (down) { s.at = t; s.armed = true; return; }
         if (!s.armed) return;
         s.armed = false;
+        // The two stalk reports may release on opposite sides of a slow
+        // frame. Consume both arms on the first release, even for a hold.
+        // A subsequent down edge arms its own field again.
+        for (const other of Object.keys(this.fields)) {
+            const copy = this.fields[other];
+            if (copy !== s && copy.down && copy.armed) copy.armed = false;
+        }
         const held = t - s.at;
         if (held >= LONG_MS) {
             this.longs++;

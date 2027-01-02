@@ -55,6 +55,8 @@ class VehicleData {
         this.started = now();
         this.source = source;
         this.subs = hub.subs;
+        // Both themes consume the same sample and its expiry. No second subscription.
+        this.oilReading = () => hub.gearboxOil ? hub.gearboxOil() : null;
         this.allowed = {};
         this.st = {};
         this.at = {};
@@ -461,6 +463,7 @@ class VehicleData {
 
     snapshot(now) {
         const t = this.tele.snapshot(T.gapHoldMs), c = t.clock;
+        t.gearboxOil = this.oilReading();
         t.peaks = this.peaks.slice();
         t.modeRaw = this.modeRaw;
         if (c && num(c.at)) {

@@ -18,9 +18,11 @@ const gearWindow=require('./mt_config').CAR.gearWindow;
 // The first fully clear row below both rails is 583; the side atlas starts at 506.
 const dial={scale:1.05,top:4,split:583,drop:55,lampsX:224,lampsY:506,gear:gearWindow,gearX};
 const view={panel:{x:0,y:0,w:1920,h:720},source:{x:0,y:0,w:1920,h:720},dial};
-const panelX=x=>Math.round(960+(x-960)*dial.scale);
-const panelY=y=>Math.round(y*dial.scale+dial.top);
-const mapRect=[panelX(698),panelY(125),panelX(1267)-panelX(698),panelY(495)-panelY(125)];
+// Panel coordinates after the 1.05 dial transform. Leave the digits and
+// the lower rails outside the hosted surface, including three-digit speeds.
+// 51 x 29 renderer tiles. For Maps on Cluster the centred source is
+// [136,8,816,464] on iDrive 7. Never reshape labels or the vehicle arrow.
+const mapRect=[578,118,816,464];
 function gearX(get){
     const x=get('gearWindowX');
     return finite(x)&&x>0?x:gearWindow.x;
@@ -439,7 +441,8 @@ function renderWidget(cv,s,id,i,values){
         if(s.album)cv.blit(s.album,142,19);
         const title=m.title||i.title,artist=m.artist||i.artist;
         if(title&&!caption(cv,s,title,238,261))label(title,238,269,380,29);
-        if(!title)caption(cv,s,'재생 중인 곡 없음',238,262);
+        if(!title&&artist)label('곡 제목 정보 없음',238,269,380,29);
+        if(!title&&!artist)caption(cv,s,'재생 중인 곡 없음',238,262);
 
         if(artist&&!caption(cv,s,artist,238,299))label(artist,238,308,355,27,'#35caff');
         if(title&&!artist)caption(cv,s,'알 수 없는 아티스트',238,300);
@@ -591,6 +594,7 @@ function body(s,i,get,v,cruise){
         s.leftState=s.rightState=null;
     }
     s.activePage=page;
+    if(s.widgets && !wide)s.widgets.set('u_card',[0,0,0,0]);
     if(wide){
         if(page==='media'){
             const url=i.media&&i.media.cover||'';
@@ -604,6 +608,10 @@ function body(s,i,get,v,cruise){
         }
         const values=contents(i,page);
         const turn=i.route&&i.route.active&&i.route.turn;
+        // The hosted video sits below the panel. Keep the turn card opaque
+        // in exactly the same source coordinates as the software drawing.
+        if(s.widgets)s.widgets.set('u_card',page==='map'&&turn ?
+            [698+px(43),96+px(12),698+px(43)+px(391),96+px(12)+px(75)] : [0,0,0,0]);
         const stamp=JSON.stringify([page,values,page==='sport'&&s.peaks,(page==='map'||page==='assisted')&&turn]);
         synced(s,'widget',681,96,624,444,stamp,cv=>{
             if(page!=='assisted'&&page!=='map')cv.d.set(s.pictures[page].d);
@@ -654,4 +662,4 @@ function draw(s,i) {
     rail(s,false,494-411*rev,null);
     status(s,i,get);
 }
-module.exports={livePanel:scene=>require('./id8_live').prepare(scene),id:'id8-m',name:'ID8 M',view,pages,names,mapRect,prepare,draw,values:()=>({}),data};
+module.exports={livePanel:scene=>require('./id8_live').prepare(scene),id:'id8-m',name:'ID8 M',view,pages,names,mapRect,nativeMapCrop:true,prepare,draw,values:()=>({}),data};

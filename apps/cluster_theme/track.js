@@ -94,8 +94,14 @@ class Cluster extends NskEngine {
 
     _bcPress(held, field) {
         if (this.idv && this.state === 'on' && this.settings.get('bcButton') !== false &&
-            this.settings.get('info') !== false && !this._givingWay() && !this.cc.press()) this.idv.next(this.now(),this.cr && this.cr.blocked);
-        else if (this.owner === 'classic') super._bcPress(held, field);
+            this.settings.get('info') !== false && !this._givingWay() && !this.cc.press()) {
+            const scene = this.idv, blocked = !!(this.cr && this.cr.blocked);
+            scene.next(this.now(), blocked);
+            if (scene.widgets) {
+                this.log.info('ID8 BC input ' + field + ' held=' + held + 'ms page=' + scene.page +
+                    ' pending=' + scene.pendingBC + ' blocked=' + blocked);
+            }
+        } else if (this.owner === 'classic') super._bcPress(held, field);
     }
 
     select() {
@@ -287,7 +293,7 @@ class Cluster extends NskEngine {
         const supported = this.cr && this.cr.hostLayers;
         const want = !!(rect && supported && this.idv.page === 'map' &&
             this.settings.get('info') !== false && this.sig.healthy() && !this._givingWay());
-        this.map.step(want, i.speed, rect);
+        this.map.step(want, i.speed, rect, this.idv.adapter.nativeMapCrop);
         i.mapLive = want && this.map.open();
         i.mapStatus = supported ? 'Waiting for map' : 'Map hosting unavailable';
         if (!this._routeWanted()) i.route = null;
@@ -320,7 +326,7 @@ class Cluster extends NskEngine {
         const cfg = this.model.cfg;
         const night = cfg.dayNight === 'night' || (cfg.dayNight === 'auto' && this.sig.read().dayNight === 2);
         const level = cfg.brightness * 0.01 * (night ? cfg.nightLevel : 1);
-        this.idv.send(!this._givingWay() && this.sig.healthy(), Math.max(0.2, Math.min(1, level)), this.nativeBar);
+        this.idv.send(!this._givingWay() && this.sig.healthy(), Math.max(0.2, Math.min(1, level)), this.nativeBar, this.now());
     }
 
     _startTrackFrames() {
@@ -354,9 +360,16 @@ class Cluster extends NskEngine {
         try {
             if (this.vs.drop()) return this.failSafe('Vehicle switching off');
             this._stepMessages(false);
-            this.idv.update(this._idvInput(), this.cr.blocked);
+            const input = this._idvInput();
+            const switching = this.idv.bcInFlight && !this.cr.blocked;
+            const started = switching ? this.now() : 0;
+            this.idv.update(input, this.cr.blocked);
             this._sendIdv();
             this.last = this.now();
+            if (switching && !this.idv.bcInFlight) {
+                this.log.info('ID8 BC sent ' + this.idv.page + ' bytes=' + this.idv.frameBytes +
+                    ' build+write=' + (this.last-started) + 'ms blocked=' + this.cr.blocked);
+            }
             this.frames++;
             if (this.pendingTrack) this.routeLook();
         } catch (err) { this.failSafe('IDV7: ' + err.message); }
