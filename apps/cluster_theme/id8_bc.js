@@ -67,6 +67,7 @@ class Transition {
     begin(from,to,now) {
         if(from===to)return;
         this.pending={from,to,at:now,ready:null,uploaded:false};
+        this.seen={from,to,at:now,last:now,ticks:0,gap:0,blocked:0};
     }
     step(page,now,blocked) {
         const t=this.pending;
@@ -77,6 +78,8 @@ class Transition {
             return page;
         }
         const elapsed=now-t.at;
+        const m=this.seen;
+        if(m){m.ticks++;m.gap=Math.max(m.gap,now-m.last);m.last=now;if(blocked)m.blocked++;}
         const opening=t.from==='default', closing=page==='default';
         const out=opening?300:200;
         if(elapsed<out || !t.uploaded) {
@@ -92,6 +95,9 @@ class Transition {
         this.open=closing?1-smooth(age/300):1;
         this.opacity=closing?0:smooth(age/200);
         if(age>=(closing?300:200)){
+            // How often the app stepped it: the log tells a slow app from a slow cluster.
+            if(m)this.report=m.from+'>'+m.to+' '+(now-m.at)+'ms ticks='+m.ticks+' longest='+m.gap+'ms blocked='+m.blocked;
+            this.seen=null;
             this.pending=null;
             this.opacity=1;
         }
@@ -103,7 +109,7 @@ const FACE_COLS=Math.ceil(N.face[2]/8), FACE_ROWS=Math.ceil(N.face[3]/8);
 function shader() {
     // Strip comments before compacting the renderer's startup program.
     return `
-// x: opening, y: widget opacity, z: cruise artwork, w: assisted layout.
+// x: opening, y: widget opacity, z: cruise artwork, w: assisted face (0..1).
 uniform vec4 u_bc;
 
 vec4 sharedTexel(float n) {
@@ -119,14 +125,28 @@ vec4 sharedTexel(float n) {
 vec3 dialFace(vec2 q, float wide) {
     vec2 block=floor(q*.125);
     float index=(block.y*${FACE_COLS}.+block.x)*2.;
-    vec4 entry=sharedTexel(index+(wide>.5?u_bc.w:0.));
-    vec2 id=floor((wide>.5 && u_bc.w<.5?entry.ba:entry.rg)*255.+.5);
+    // wide: 0 the closed face, 1 the wide one, 2 the assisted one.
+    vec4 entry=sharedTexel(index+step(1.5,wide));
+    vec2 id=floor((wide>.5 && wide<1.5?entry.ba:entry.rg)*255.+.5);
     float offset=(q.y-block.y*8.)*8.+q.x-block.x*8.;
     float lane=mod(offset,4.);
     float at=${FACE_COLS*FACE_ROWS*2}.+dot(id,vec2(48.,12288.))+floor(offset*.25)*3.+max(lane-1.,0.);
     vec4 a=sharedTexel(at);
     vec4 b=sharedTexel(at+1.);
     return lane<.5?a.rgb:lane<1.5?vec3(a.a,b.rg):lane<2.5?vec3(a.ba,b.r):a.gba;
+}
+// The open face; the assisted road fades over the wide one.
+vec3 openFace(vec2 q) {
+    if(u_bc.w<=0.)return dialFace(q,1.);
+    if(u_bc.w>=1.)return dialFace(q,2.);
+    return mix(dialFace(q,1.),dialFace(q,2.),u_bc.w);
+}
+// Where bcFace() shows what the app drew: the panel texel is not read elsewhere.
+bool needArt(vec2 n) {
+    if(!within(n-vec2(${N.face[0]}.,${N.face[1]}.),vec2(${N.face[2]}.,${N.face[3]}.)))return true;
+    if(u_bc.z>.5 && within(n-vec2(${N.shared.cruise.x}.,${N.shared.cruise.y}.),vec2(${N.shared.cruise.w}.,${N.shared.cruise.h}.)))return true;
+    if(u_gear.y<0. && within(n-vec2(${N.shared.gear.x}.,${N.shared.gear.y}.),vec2(${N.shared.gear.w}.,${N.shared.gear.h}.)))return true;
+    return u_bc.x>=1. && within(n-vec2(${N.shared.live.x}.,${N.shared.live.y}.),vec2(${N.shared.live.w}.,${N.shared.live.h}.));
 }
 // p: the source pixel (v34's grid), n: the panel pixel.
 vec3 bcFace(vec3 art, vec2 p, vec2 n) {
@@ -137,30 +157,25 @@ vec3 bcFace(vec3 art, vec2 p, vec2 n) {
     float open=u_bc.x;
     bool widget=within(n-vec2(${N.shared.live.x}.,${N.shared.live.y}.),vec2(${N.shared.live.w}.,${N.shared.live.h}.));
     if(open>=1. && widget && u_bc.y>=1.)return art;
-    vec2 old=q,next=q;
-    bool gap=false;
+    // Moving, a pixel reads one face only: the two closed halves slide apart and the open face is uncovered
+    // from the split outwards. (Fading one whole face into the other read both, and the KOMBI could not keep up.)
     if(open>0. && open<1.){
-        // Slide the two faces horizontally. Split along the gap between the
-        // factory blue and red strokes, so neither one is drawn twice.
         // The curve is v34's own: measured in source pixels, moved in panel pixels.
         vec2 c=p-vec2(315.,78.);
         float split=465.+.57*min(c.y,445.)-.32*max(0.,c.y-445.);
         bool left=c.x<split;
+        if(abs(c.x-split)<open*900.)return openFace(q);
         float band=smoothstep(115.,164.,c.y)*(1.-smoothstep(276.,297.,c.y));
         float edge=left?smoothstep(50.,174.,c.x):1.-smoothstep(1095.,1205.,c.x);
         float travel=(left?-57.:96.)*band*edge;
         float pull=1.-smoothstep(64.,190.,abs(c.x-split));
         float shift=mix(travel,left?-210.:210.,pull);
-        old=q-vec2(floor(shift*open*${N.S}+.5),0.);
-        next=q+vec2(floor(travel*(1.-open)*${N.S}+.5),0.);
-        gap=(c.x-shift*open<split)!=left;
+        if((c.x-shift*open<split)!=left)return vec3(7.,7.,9.)/255.;
+        return dialFace(clamp(q-vec2(floor(shift*open*${N.S}+.5),0.),vec2(0.),vec2(${N.face[2]-1}.,${N.face[3]-1}.)),0.);
     }
-    vec3 closed=vec3(7.,7.,9.)/255.;
-    if(open<1. && !gap)closed=dialFace(clamp(old,vec2(0.),vec2(${N.face[2]-1}.,${N.face[3]-1}.)),0.);
-    if(open<=0.)return closed;
-    vec3 opened=dialFace(clamp(next,vec2(0.),vec2(${N.face[2]-1}.,${N.face[3]-1}.)),1.);
-    if(open>=1.)return widget?mix(opened,art,u_bc.y):opened;
-    return mix(closed,opened,open);
+    if(open<=0.)return dialFace(q,0.);
+    vec3 opened=openFace(q);
+    return widget?mix(opened,art,u_bc.y):opened;
 }
 `.replace(/\/\/[^\n]*/g,'').replace(/\s*([(){}+*,;=<>?:])\s*/g,'$1').trim();
 }

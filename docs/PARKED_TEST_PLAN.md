@@ -12,6 +12,8 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 0.31.0. Стоя: ID8 M показывается; края панелей, шкалы и цифры без ступенек; пройдите все страницы BC туда и обратно (ничего не должно оставаться от прошлой страницы, тёмных полос нет); переключите M Track ↔ ID8 M 20 раз (приложение не закрывается, в журнале нет pixel memory); карта на странице Map.
 
+0.31.0 (2). Откройте и закройте виджет BC: плавнее, открытый экран открывается от середины; при уходе из Assisted View нет прямоугольника другого фона; пришлите Log (строки ID8 BC motion).
+
 0.30.11. Сначала стоя: ID8 M показывается (приложение не гаснет, щиток не пропадает); синяя и красная линии в середине без ступенек и соединены с нижними; шкалы топлива и масла параллельны боковым. Переключите виджеты BC: линии уезжают вместе с панелями и возвращаются. Затем настройка ID8 M / Needles and BC animation = 60 и то же ещё раз; в журнале строка smoothness и rss. Если щиток гаснет или тормозит, верните 30.
 
 0.30.10. Смените режимы M Track ↔ ID8 M по очереди 20 раз: между темами не должен мелькать штатный щиток, приложение не должно закрыться. В журнале (Log) должны быть строки handover и memory after look change. При сообщении BMW внизу (Notifications: overlay) рядом с плашкой не должно просвечивать ничего от штатного щитка, а сама плашка должна быть видна целиком.
@@ -265,6 +267,8 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 # Part 2. English
 
 0.31.0. Parked: ID8 M shows; panel edges, scales and numbers have no steps; go through every BC page and back (nothing of the last page stays, no dark bands); change M Track and ID8 M 20 times (the app does not close, no pixel memory line in the Log); the map on the Map page.
+
+0.31.0 (2). Open and close the BC widget: smoother, the open screen uncovered from the middle; leaving Assisted View shows no rectangle of the other background; then send the Log (the ID8 BC motion lines).
 
 0.30.11. Parked first: ID8 M shows (no app exit, no cluster loss); the blue and red centre lines have no steps and join the bottom lines; the fuel and oil gauges are parallel to the side rails. Turn the BC widgets: the lines leave with the faces and come back. Then set ID8 M / Needles and BC animation to 60 and repeat; check the Log's memory figures. If the cluster goes dark or lags, go back to 30.
 

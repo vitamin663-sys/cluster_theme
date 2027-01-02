@@ -665,7 +665,9 @@ function draw(s,i) {
         const wide=s.activePage!=='default';
         const x=bc.pending?bc.open:Number(wide);
         const alpha=bc.pending?bc.opacity:1;
-        s.widgets.set('u_bc',[x,alpha,cruise.c?1:0,s.activePage==='assisted'?1:0]);
+        // w: how much of the assisted road face shows. It fades with the widget, so no rectangle of the other face
+        // stands round the widget on the way in or out.
+        s.widgets.set('u_bc',[x,alpha,cruise.c?1:0,s.activePage==='assisted'?alpha:0]);
         if (bc.pending) {
             const vals=s.widgets.values;
             const motion=vals.u_motion,gear=vals.u_gear;

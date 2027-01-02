@@ -1212,7 +1212,13 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
         frames.length=0;
     }
     const program=scene.fs;
-    assert.ok(program.length<8400, 'keep the startup program small');   // 0.30.11: + the drawn strokes (about 3700 tokens)
+    assert.ok(program.length<9400, 'keep the startup program small');   // + the drawn strokes (0.30.11) and needArt/openFace (0.31.0)
+    // one texture fetch set for each pixel in motion, and the log's count of the app's steps
+    assert.ok(/if\(needArt\(n\)\)/.test(program) && !/mix\(closed,opened/.test(program));
+    const motion=new (lib('id8_bc').Transition)();
+    motion.begin('default','tyres',0);
+    for(let t=0;t<=1200 && motion.pending;t+=30){if(motion.pending.uploaded!==true && t>=300)motion.pending.uploaded=true;motion.step('tyres',t,false);}
+    assert.ok(/^default>tyres \d+ms ticks=\d+ longest=30ms blocked=0$/.test(motion.report),motion.report);
     assert.ok(!/u_page|u_digits|u_trace|u_road|for\s*\(/.test(program),'no BC code or loops in the dial program');
     assert.ok(/strokes\(rgb,src\)/.test(program),'the thin strokes are drawn by the shader');
     assert.ok(!/(^|[^\w\]\)])\.(?!\d)/.test(program),'no number written as a bare dot (the KOMBI would not compile it)');

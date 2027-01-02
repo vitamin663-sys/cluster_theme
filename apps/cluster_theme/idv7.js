@@ -173,10 +173,11 @@ function shader(bars, view, packedRGB, widgets) {
             'if(n.x<' + left + '.)col=' + tail + '.+(n.y-' + A.LOWER + '.)*' + A.OFFSET + '.+group*3.;',
             'if(n.x>=' + right + '.)col=' + (tail + A.OFFSET * sideRows) + '.+(n.y-' + A.LOWER + '.)*' + (A.SIDE - A.OFFSET) +
                 '.+(group-' + right / 4 + '.)*3.;',
+            widgets.bc ? 'if(needArt(n)){' : '{',
             'col+=max(lane-1.,0.);',
             'vec4 a=texel(col); vec4 b=texel(col+1.);',
             'rgb=lane<.5?a.rgb:lane<1.5?vec3(a.a,b.rg):lane<2.5?vec3(a.ba,b.r):a.gba;',
-            '}',
+            '}}',
             widgets.bc ? 'rgb=instruments(bcFace(rgb,pixel,n),pixel);' : 'rgb=instruments(rgb,pixel);');
     } else if (packedRGB) {
         lines.push('float x=floor(uv.x*1920.); float group=floor(x*0.25); float lane=x-4.*group;',
