@@ -685,4 +685,6 @@ function draw(s,i) {
     rail(s,false,494-411*rev,null);
     status(s,i,get);
 }
-module.exports={livePanel:scene=>require('./id8_live').prepare(scene),id:'id8-m',name:'ID8 M',view,pages,names,mapRect,nativeMapCrop:true,prepare,draw,values:()=>({}),data};
+module.exports={livePanel:scene=>require('./id8_live').prepare(scene),id:'id8-m',name:'ID8 M',view,pages,names,mapRect,nativeMapCrop:true,prepare,draw,values:()=>({}),data,
+    // Shared with ID8 M Track (id8_track.js): the same widget pages and the same footer.
+    status,renderWidget,contents,gear};

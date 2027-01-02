@@ -275,7 +275,8 @@ class Scene {
         this.box = adapter.view ? adapter.view.panel : defaultBox;
         this.packedRGB = theme.packedRGB;
         this.dial = adapter.view && adapter.view.dial;
-        this.fs = shader(this.bars, adapter.view, this.packedRGB, this.widgets);
+        // An adapter may bring its own panel shader, uniforms and software preview (ID8 M Track).
+        this.fs = adapter.shader ? adapter.shader() : shader(this.bars, adapter.view, this.packedRGB, this.widgets);
     }
     refresh(first) {
         const raw = (this.get('bcWidgets') || {})[this.adapter.id] || {};
@@ -487,6 +488,7 @@ class Scene {
         if (this.adapter.view && this.adapter.view.strokes && !(this.widgets && this.widgets.bc)) {
             uniform('u_closed',[(this.activePage || 'default') === 'default' ? 1 : 0]);
         }
+        if (this.adapter.uniforms) this.adapter.uniforms(this, uniform);
         const box = this.box;
         const [x,y,w,h] = this.mapWindow || [box.x,box.y,0,0];
         uniform('u_map',[(x-box.x)/box.w,(y-box.y)/box.h,(x+w-box.x)/box.w,(y+h-box.y)/box.h]);
@@ -496,6 +498,7 @@ class Scene {
     }
     // Software preview uses the same prepared artwork and normalised fills.
     preview() {
+        if (this.adapter.preview) return this.adapter.preview(this);
         const cv = new Canvas(1920,720);
         cv.clear('#000000');
         this.bars.forEach((b,i)=>{
