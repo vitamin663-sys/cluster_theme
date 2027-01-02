@@ -1204,8 +1204,14 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
         frames.length=0;
     }
     const program=scene.fs;
-    assert.ok(program.length<7200, 'keep the startup program small');
+    assert.ok(program.length<8400, 'keep the startup program small');   // 0.30.11: + the drawn strokes (about 3700 tokens)
     assert.ok(!/u_page|u_digits|u_trace|u_road|for\s*\(/.test(program),'no BC code or loops in the dial program');
+    assert.ok(/strokes\(rgb,src\)/.test(program),'the thin strokes are drawn by the shader');
+    assert.ok(!/(^|[^\w\]\)])\.(?!\d)/.test(program),'no number written as a bare dot (the KOMBI would not compile it)');
+    // 30 frames a second unless the driver chose 60, and only while ID8 M shows
+    const Cluster=lib('track');
+    const rateMs=(owner,rate)=>Cluster.prototype._panelTickMs.call({owner,baseTickMs:33,settings:{get:()=>rate}});
+    assert.deepStrictEqual([rateMs('id8-m',undefined),rateMs('id8-m','30'),rateMs('id8-m','60'),rateMs('classic','60')],[33,33,16,33]);
     function patchOnly(delta) {
         frames.length=commands.length=0;
         update(delta);
