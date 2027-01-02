@@ -1213,6 +1213,9 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
     }
     const program=scene.fs;
     assert.ok(program.length<9400, 'keep the startup program small');   // + the drawn strokes (0.30.11) and needArt/openFace (0.31.0)
+    // what the compiler sees, every call inlined: 0.31.0 passed the reads that restarted a cluster
+    const cost=require('../tools/shader_budget').layer(program,1920,720,'panel');
+    assert.ok(cost.level==='ok' && +cost.text.match(/(\d+) reads/)[1]<=20,cost.text);
     // one texture fetch set for each pixel in motion, and the log's count of the app's steps
     assert.ok(/if\(needArt\(n\)\)/.test(program) && !/mix\(closed,opened/.test(program));
     const motion=new (lib('id8_bc').Transition)();

@@ -135,12 +135,6 @@ vec3 dialFace(vec2 q, float wide) {
     vec4 b=sharedTexel(at+1.);
     return lane<.5?a.rgb:lane<1.5?vec3(a.a,b.rg):lane<2.5?vec3(a.ba,b.r):a.gba;
 }
-// The open face; the assisted road fades over the wide one.
-vec3 openFace(vec2 q) {
-    if(u_bc.w<=0.)return dialFace(q,1.);
-    if(u_bc.w>=1.)return dialFace(q,2.);
-    return mix(dialFace(q,1.),dialFace(q,2.),u_bc.w);
-}
 // Where bcFace() shows what the app drew: the panel texel is not read elsewhere.
 bool needArt(vec2 n) {
     if(!within(n-vec2(${N.face[0]}.,${N.face[1]}.),vec2(${N.face[2]}.,${N.face[3]}.)))return true;
@@ -157,25 +151,32 @@ vec3 bcFace(vec3 art, vec2 p, vec2 n) {
     float open=u_bc.x;
     bool widget=within(n-vec2(${N.shared.live.x}.,${N.shared.live.y}.),vec2(${N.shared.live.w}.,${N.shared.live.h}.));
     if(open>=1. && widget && u_bc.y>=1.)return art;
+    // The compiler inlines every call, so dialFace() is called once here (and once more only for the assisted
+    // fade): 0.31.0 called it from ten places and the shader passed the reads that restarted a cluster.
     // Moving, a pixel reads one face only: the two closed halves slide apart and the open face is uncovered
     // from the split outwards. (Fading one whole face into the other read both, and the KOMBI could not keep up.)
+    vec2 at=q;
+    float face=step(1.,open);
     if(open>0. && open<1.){
         // The curve is v34's own: measured in source pixels, moved in panel pixels.
         vec2 c=p-vec2(315.,78.);
         float split=465.+.57*min(c.y,445.)-.32*max(0.,c.y-445.);
         bool left=c.x<split;
-        if(abs(c.x-split)<open*900.)return openFace(q);
+        if(abs(c.x-split)<open*900.)face=1.;
+        else{
         float band=smoothstep(115.,164.,c.y)*(1.-smoothstep(276.,297.,c.y));
         float edge=left?smoothstep(50.,174.,c.x):1.-smoothstep(1095.,1205.,c.x);
         float travel=(left?-57.:96.)*band*edge;
         float pull=1.-smoothstep(64.,190.,abs(c.x-split));
         float shift=mix(travel,left?-210.:210.,pull);
         if((c.x-shift*open<split)!=left)return vec3(7.,7.,9.)/255.;
-        return dialFace(clamp(q-vec2(floor(shift*open*${N.S}+.5),0.),vec2(0.),vec2(${N.face[2]-1}.,${N.face[3]-1}.)),0.);
+        at=clamp(q-vec2(floor(shift*open*${N.S}+.5),0.),vec2(0.),vec2(${N.face[2]-1}.,${N.face[3]-1}.));
+        }
     }
-    if(open<=0.)return dialFace(q,0.);
-    vec3 opened=openFace(q);
-    return widget?mix(opened,art,u_bc.y):opened;
+    // face 1 is the open one: the wide face, with the assisted road fading over it.
+    vec3 shown=dialFace(at,face*(1.+step(1.,u_bc.w)));
+    if(face>0. && u_bc.w>0. && u_bc.w<1.)shown=mix(shown,dialFace(at,2.),u_bc.w);
+    return open>=1. && widget?mix(shown,art,u_bc.y):shown;
 }
 `.replace(/\/\/[^\n]*/g,'').replace(/\s*([(){}+*,;=<>?:])\s*/g,'$1').trim();
 }
