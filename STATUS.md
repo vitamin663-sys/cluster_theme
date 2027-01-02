@@ -1,3 +1,7 @@
+Jan 2 2027 (0.30.10, mode changes, bench only)
+
+0.30.9 in the car (the owner, Jan 2): the red stripe is gone, factory to M Track is quicker; BMW's own cluster still flashes in ID8 M changes, fast back-and-forth changes closed the app (log: MainApp asked for the shutdown at 232 MB, the app's threshold is 192 MB), and the window for BMW's message bar showed BMW's cluster beside the bar. In 0.30.10: the old look stays until cluster-render reports the new one shown (at most 1 s M Track, 1.5 s ID8 M); buffers are collected 0.9 s after a change (on the PC 30 round trips: 183-238 MB without, about 150 MB with, nothing leaking); the message window is the bar's own shape in M Track and ID8 M. Not seen on the car.
+
 Jan 2 2027 (0.30.9, ID8 M, bench only)
 
 The owner confirmed on the car that the BC transitions of 0.30.6 run and that changing widgets is quicker, but a cut red stripe stayed behind Trip, Map and Media, and a band of the wrong background behind Assisted View. The uploads were clipped around the shared faces in packed panel columns instead of the texture's own, 69 columns off, so the widget's right edge (source x 1216 to 1305) was never sent. Clip after the offset. On the bench every widget opened from any other now matches the one opened first. From Sport display the uploads grow by up to 6 percent, 12 when closing and 26 to Assisted View. Not seen on the car.

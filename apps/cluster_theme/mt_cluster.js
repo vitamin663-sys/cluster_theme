@@ -339,6 +339,12 @@ class ClusterOut extends EventEmitter {
     /** A picture still waits in this app for the socket: what is sent now would reach the service before it. */
     pending() { return require('./mt_handover').pending(this.cr); }
 
+    /** The service says the theme is on the panel: the background is shown and no layer is still waiting. */
+    onScreen() {
+        const S = this.layerStates;
+        return !!S.bgC && S.bgC.state === 'shown' && !Object.keys(S).some(k => S[k].state === 'waiting');
+    }
+
     /** Sends what changed in view (mt_view.build()). Returns the number of messages sent. */
     apply(view) {
         if (!this.cr) return 0;

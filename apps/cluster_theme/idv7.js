@@ -4,6 +4,7 @@
 const { Canvas } = require('./kit/canvas');
 const { inflateSync } = require('zlib');
 const { widgetProfile } = require('./nsk_model');
+const NB = require('./mt_config').CAR.nativeBar;
 const finite = Number.isFinite;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const rgba = hex => [1,3,5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -193,7 +194,9 @@ function shader(bars, view, packedRGB, widgets) {
         } else lines.push('inside *= smoothstep(vec2(0.),vec2(75.,33.),edge);');
     }
     lines.push(
-        'if(u_light.z>0.5 && panel.x>=690. && panel.x<1280. && panel.y>=584.){gl_FragColor=vec4(0.);return;}',
+        // BMW's message bar alone shows, in its own shape
+        `if(u_light.z>0.5){float nx=abs(panel.x-${NB.cx}.),ns=max(nx-${NB.flat}.,0.);
+            if(nx<${NB.half}.&&panel.y>=${NB.top}.+${NB.curve}*ns*ns){gl_FragColor=vec4(0.);return;}}`,
         'gl_FragColor=vec4(rgb*u_light.x,u_a*u_light.y*(1.-inside.x*inside.y)); }');
     const program=lines.join('\n');
     return widgets && widgets.bc ? program.replace(/\s*([(){}+*,;=<>?:])\s*/g,'$1') : program;

@@ -44,7 +44,7 @@ const HEAD = [
 function background(part) {
     const left = part === 'left', right = part === 'right', centre = !left && !right;
     const W = C.WING, SU = C.PANELS.setup, ZL = G.zoomOf('left') || { k: 1, cx: 0, cy: 0 }, ZR = G.zoomOf('right') || ZL;
-    const SG = C.CAR.signWindow, LM = C.CAR.limWindow, LN = C.CAR.laneWindow, MS = C.PANELS.message, LS = C.PANELS.limit, DW = C.CAR.doorWindow;
+    const SG = C.CAR.signWindow, LM = C.CAR.limWindow, LN = C.CAR.laneWindow, MS = C.PANELS.message, LS = C.PANELS.limit, DW = C.CAR.doorWindow, NB = C.CAR.nativeBar;
     const DN = C.PANELS.doorNotice;
     const PUMP = [C.PANELS.strip.rangeX - 28, C.PANELS.strip.baseline - 23];      // the range's pump, top left
     return HEAD + `
@@ -260,7 +260,10 @@ ${right ? `    a *= win(pp, u_holdWin, u_fade.z) * win(pp, u_parkWin, u_fade.w);
     // BMW's own bottom row (setting): open, but for M Track's message while one shows
     bool keepBar = notice ? (!bmwBar && pp.x >= 675.0 && pp.x <= 1226.0) : (abs(u_msg.x - 1.0) < 0.5 && mq.x <= ${f(MS.half)});
 ` : ''}    if (u_strip < 0.5 && pp.y >= ${f(C.CAR.stripY)}${centre ? ' && !keepBar' : ''}) a = 0.0;
-${centre ? '    if (u_msg.x > 5.5 && pp.x >= 690.0 && pp.x < 1280.0 && pp.y >= 584.0) a = 0.0;' : ''}
+${centre ? `    if (u_msg.x > 5.5) {
+        float nx = abs(pp.x - ${f(NB.cx)}), ns = max(nx - ${f(NB.flat)}, 0.0);
+        if (nx < ${f(NB.half)} && pp.y >= ${f(NB.top)} + ${NB.curve} * ns * ns) a = 0.0;
+    }` : ''}
     gl_FragColor = vec4(col * u_bright, a * u_alive);
 }
 `;
