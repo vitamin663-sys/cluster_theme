@@ -33,6 +33,7 @@ class Cluster extends NskEngine {
         this.trackScene = null;
         this.collect = collector();
         this.collectTimer = null;
+        this.baseTickMs = this.tickMs;
         this.sig.onDriveMode = raw => {
             const slot = driveMode(raw);
             if (!slot || slot === this.slot || this.stopped) return;
@@ -44,6 +45,11 @@ class Cluster extends NskEngine {
             if (key === 'frameRate' && this.owner === 'mtrack' && this.timer) {
                 clearInterval(this.timer);
                 this._startTrackFrames();
+            }
+            if (key === 'id8FrameRate' && this.idv && this.timer) {
+                clearInterval(this.timer);
+                this.tickMs = this._panelTickMs();
+                this.timer = this._every(() => this._tick(), this.tickMs);
             }
             this._syncProfile();
             this.routeLook();
@@ -469,6 +475,17 @@ class Cluster extends NskEngine {
         const night = cfg.dayNight === 'night' || (cfg.dayNight === 'auto' && this.sig.read().dayNight === 2);
         const level = cfg.brightness * 0.01 * (night ? cfg.nightLevel : 1);
         this.idv.send(!this._givingWay() && this.sig.healthy(), Math.max(0.2, Math.min(1, level)), this.nativeBar, this.now());
+    }
+
+    // ID8 M at 60 is the driver's choice: its one layer covers the panel, and the KOMBI redraws all of it for
+    // every needle step. The signals arrive no faster; the needles and the BC animation move in smaller steps.
+    _panelTickMs() {
+        return this.owner === 'id8-m' && this.settings.get('id8FrameRate') === '60' ? 16 : this.baseTickMs;
+    }
+
+    _startPanelTimers(cr) {
+        this.tickMs = this._panelTickMs();
+        super._startPanelTimers(cr);
     }
 
     _startTrackFrames() {

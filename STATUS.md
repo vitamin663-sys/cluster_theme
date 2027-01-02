@@ -1,3 +1,7 @@
+Jan 3 2027 (0.30.11, ID8 M lines and 60 frames, bench only)
+
+ID8 M's thin strokes are drawn by its shader at the panel's resolution instead of being enlarged with the art (they showed steps): the blue and red centre lines and the edges of the fuel and oil gauges. The centre lines now meet the bottom lines in their colour and weight, and slide and fade with the faces when a BC widget opens. The two gauges stand parallel to the speed and rpm rails. The other edges of the art are as before. New setting "ID8 M / Needles and BC animation": 30 (default) or 60 frames a second; at 60 the panel is stepped every 16 ms, transition times are unchanged, the car's signals arrive no faster. The dial shader grew from about 3200 to 3700 tokens. Not seen on the car.
+
 Jan 2 2027 (0.30.10, mode changes, bench only)
 
 0.30.9 in the car (the owner, Jan 2): the red stripe is gone, factory to M Track is quicker; BMW's own cluster still flashes in ID8 M changes, fast back-and-forth changes closed the app (log: MainApp asked for the shutdown at 232 MB, the app's threshold is 192 MB), and the window for BMW's message bar showed BMW's cluster beside the bar. In 0.30.10: the old look stays until cluster-render reports the new one shown (at most 1 s M Track, 1.5 s ID8 M); buffers are collected 0.9 s after a change (on the PC 30 round trips: 183-238 MB without, about 150 MB with, nothing leaking); the message window is the bar's own shape in M Track and ID8 M. Not seen on the car.

@@ -17,6 +17,24 @@ async function exportLayers(){
     stop(true);
     const original=document.querySelector('#skin svg');
     const strip=(g,selector)=>g.querySelectorAll(selector).forEach(n=>n.remove());
+    // The car's own changes to v34 (the owner, Jan 2027). The centre strokes and the gauges' edge lines are
+    // taken out: the shader draws them at the panel's resolution (id8_lines.js), so they are not enlarged with
+    // the dial. The fuel and oil gauges lean as the speed and rpm rails beside them do.
+    el('centreLines').style.display='none';   // (v34's own transition still names it)
+    for(const p of Array.from(original.querySelectorAll('path'))){
+        const d=p.getAttribute('d')||'';
+        if(/^M(412 666L545 872|1894 668L1879 693|1775 851L1761 875)/.test(d))p.remove();
+        const lean=(k,y0)=>p.setAttribute('transform','matrix(1 0 '+(-k)+' 1 '+(k*y0)+' 0) '+(p.getAttribute('transform')||''));
+        if(/^M(420 666|453 718|486 770|519 822)h/.test(d))lean(.64-.6017,872);
+        if(/^M(1871 668|1838 720|1805 772|1772 824)h/.test(d))lean(.611-.64,874);
+    }
+    // their labels follow them
+    for(const n of Array.from(original.querySelectorAll('g[transform]'))){
+        const t=n.getAttribute('transform');
+        for(const [at,dx] of [['translate(454 667)',7.5],['translate(513 758)',4],['translate(1776 668)',-5.5]]){
+            if(t.startsWith(at))n.setAttribute('transform','translate('+dx+' 0) '+t);
+        }
+    }
     // Keep all original transforms, defs, fonts, gradients and clip paths.
     const raster=async(g,view)=>{
         if(view)g.setAttribute('viewBox',view.join(' '));
@@ -37,7 +55,7 @@ async function exportLayers(){
         for(let a=0;a<p.length;a+=16384)b+=String.fromCharCode.apply(null,p.subarray(a,a+16384));
         out[name]={w,h,rgba:btoa(b)};
     }
-    const required=['gearText','velocityText','leftTip','rightTip','tyreData','panelBG','centreLines'];
+    const required=['gearText','velocityText','leftTip','rightTip','tyreData','panelBG'];
     for(const id of required)assert(el(id),id);
     const header=widgets.map(w=>w.id);
     const hide=['leftTip','rightTip','gearText','velocityText','cruiseAV','sign','turnLeft','turnRight','shiftLights','msaLamp','holdLamp','epbLamp',

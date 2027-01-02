@@ -2,7 +2,7 @@
   "id": "cluster_theme",
   "title": "Cluster Theme",
   "description": "Cluster Theme for iDrive 7. Neskuchno offers M, ID8 Sport and five more by hand (ID8, Curve, Amber, HORIZON, POKER). Includes ID8 M, plus Chicane by Raslin777. Assign a look to each driving mode or select M Track Custom directly. Bench preview only. Do not run other cluster apps at the same time.",
-  "version": "0.30.10",
+  "version": "0.30.11",
   "vendor": "vitamin663-sys",
   "loggingId": "CTHM",
   "autostart": true,
@@ -1146,6 +1146,22 @@
       "label": "ID8 M / BC fade and moving dials (from next Show)",
       "type": "bool",
       "default": true
+    },
+    {
+      "key": "id8FrameRate",
+      "label": "ID8 M / Needles and BC animation",
+      "type": "choice",
+      "default": "30",
+      "options": [
+        [
+          "60",
+          "60 frames a second"
+        ],
+        [
+          "30",
+          "30 frames a second"
+        ]
+      ]
     },
     {
       "key": "bcButton",

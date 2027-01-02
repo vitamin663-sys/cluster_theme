@@ -10,6 +10,8 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 # Часть 1. По-русски
 
+0.30.11. Сначала стоя: ID8 M показывается (приложение не гаснет, щиток не пропадает); синяя и красная линии в середине без ступенек и соединены с нижними; шкалы топлива и масла параллельны боковым. Переключите виджеты BC: линии уезжают вместе с панелями и возвращаются. Затем настройка ID8 M / Needles and BC animation = 60 и то же ещё раз; в журнале строка smoothness и rss. Если щиток гаснет или тормозит, верните 30.
+
 0.30.10. Смените режимы M Track ↔ ID8 M по очереди 20 раз: между темами не должен мелькать штатный щиток, приложение не должно закрыться. В журнале (Log) должны быть строки handover и memory after look change. При сообщении BMW внизу (Notifications: overlay) рядом с плашкой не должно просвечивать ничего от штатного щитка, а сама плашка должна быть видна целиком.
 
 0.30.9. ID8 M: кнопкой BC пройдите все виджеты из Sport display и Tyres. За Trip, Map, Media и Assisted View не должно оставаться красной полосы или чужого фона справа. Сравните скорость смены страниц с 0.30.6.
@@ -259,6 +261,8 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 ---
 
 # Part 2. English
+
+0.30.11. Parked first: ID8 M shows (no app exit, no cluster loss); the blue and red centre lines have no steps and join the bottom lines; the fuel and oil gauges are parallel to the side rails. Turn the BC widgets: the lines leave with the faces and come back. Then set ID8 M / Needles and BC animation to 60 and repeat; check the Log's memory figures. If the cluster goes dark or lags, go back to 30.
 
 0.30.10. Change M Track ↔ ID8 M back and forth 20 times: BMW's own cluster must not flash in between and the app must not close. The Log shows handover and memory after look change lines. With a BMW message at the bottom (Notifications: overlay) nothing of BMW's cluster may show beside the bar, and the bar must be whole.
 

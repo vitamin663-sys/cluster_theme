@@ -17,7 +17,7 @@ const gearWindow=require('./mt_config').CAR.gearWindow;
 // Source rectangles below the dial and at its bottom left move as one strip.
 // The first fully clear row below both rails is 583; the side atlas starts at 506.
 const dial={scale:1.05,top:4,split:583,drop:55,lampsX:224,lampsY:506,gear:gearWindow,gearX};
-const view={panel:{x:0,y:0,w:1920,h:720},source:{x:0,y:0,w:1920,h:720},dial};
+const view={panel:{x:0,y:0,w:1920,h:720},source:{x:0,y:0,w:1920,h:720},dial,strokes:require('./id8_lines')};
 // Panel coordinates after the 1.05 dial transform. Leave the digits and
 // the lower rails outside the hosted surface, including three-digit speeds.
 // 51 x 29 renderer tiles. For Maps on Cluster the centred source is

@@ -136,6 +136,11 @@ function shader(bars, view, packedRGB, widgets) {
         lines.push(require('./id8_live').shader(widgets.atlas));
         if (widgets.bc) lines.push(require('./id8_bc').shader());
     }
+    const strokes = view && view.strokes;
+    if (strokes) {
+        if (!(widgets && widgets.bc)) lines.push('uniform float u_closed;');
+        lines.push(strokes.glsl(view.dial.scale, !!(widgets && widgets.bc)));
+    }
     lines.push('void main(){ vec2 p=v_uv*vec2(1920.,720.); vec3 rgb=vec3(0.);');
     bars.forEach((b,i) => {
         const f = 'u_b' + Math.floor(i / 4) + '.' + 'xyzw'[i % 4];
@@ -175,6 +180,7 @@ function shader(bars, view, packedRGB, widgets) {
             'vec4 b=texture2D(u_art,vec2((min(col+1.,1439.)+0.5)/1440.,uv.y));',
             'rgb=lane<0.5?a.rgb:lane<1.5?vec3(a.a,b.rg):lane<2.5?vec3(a.ba,b.r):a.gba;');
     } else lines.push('vec4 a=texture2D(u_art,'+(view?'uv':'v_uv')+'); rgb=mix(rgb,a.rgb,a.a);');
+    if (strokes) lines.push('rgb=strokes(rgb,src);');
     lines.push('vec2 inside=step(u_map.xy,v_uv)-step(u_map.zw,v_uv);',
         'vec2 panel=v_uv*vec2('+box.w+'.,'+box.h+'.)+vec2('+box.x+'.,'+box.y+'.);');
     if(view) {
@@ -457,6 +463,9 @@ class Scene {
         if (this.widgets) {
             this.widgets.send(uniform);
         }
+        if (this.adapter.view && this.adapter.view.strokes && !(this.widgets && this.widgets.bc)) {
+            uniform('u_closed',[(this.activePage || 'default') === 'default' ? 1 : 0]);
+        }
         const box = this.box;
         const [x,y,w,h] = this.mapWindow || [box.x,box.y,0,0];
         uniform('u_map',[(x-box.x)/box.w,(y-box.y)/box.h,(x+w-box.x)/box.w,(y+h-box.y)/box.h]);
@@ -475,6 +484,7 @@ class Scene {
         });
         cv.blit(this.art,0,0);
         const view = this.adapter.view;
+        if (view && view.strokes) view.strokes.draw(cv, (this.activePage || 'default') === 'default');
         if (this.dial) return dialPreview(cv,this.dial,this.dial.gearX(this.get));
         if (!view || (view.source.x===0 && view.source.y===0 && view.source.w===cv.w && view.source.h===cv.h)) return cv;
         const src = view.source, dst = view.panel, panel = new Canvas(1920,720);
