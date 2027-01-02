@@ -1,3 +1,7 @@
+Jan 2 2027 (0.30.6, ID8 M, bench only)
+
+BC transitions use the existing panel texture. Move the dial faces and their readings together for 300 ms when opening or closing the centre. Fade BC contents out and in over 200 ms per side. Hold at 40 percent while writes are blocked. The map follows the aperture opacity. The ID8 M BC motion switch takes effect on the next Show. The animation is driven by the app clock and socket drain. Car display timing and shader load need parked verification.
+
 Jan 2 2027 (0.30.5, ID8 M, bench only)
 
 Share the wide dial background on the map page. Close the aperture before releasing hosted video. During acquisition, check for panel frames at 100 ms intervals for up to 1.5 seconds when the socket is available and the previous reply has arrived.

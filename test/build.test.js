@@ -1000,6 +1000,52 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
     flushPage(2800,'default');
     flushPage(3050,'map');
     assert.strictEqual(scene.pendingBC,0);
+    // Drive the actual BC entry point at car tick times, including a delayed
+    // transfer and a second distinct press while the centre is fading.
+    function tick(ms,blocked) {
+        scene.tickBC(ms,blocked);
+        scene.update(input,blocked);
+        scene.send(true,1,false,ms);
+        replay();
+        frames.length=0;
+        return scene.sent.u_bc;
+    }
+    scene.profile.enabled=['default','tyres','sport'];
+    scene.page='default';
+    tick(3900,false);
+    scene.next(4000,false);
+    assert.strictEqual(tick(4000,false)[0],0);
+    const anchorX=scene.sent.u_motion[3];
+    assert.deepStrictEqual(tick(4150,false).slice(0,2),[.5,0]);
+    assert.ok(scene.sent.u_motion[3]<anchorX && scene.sent.u_motion[3]>anchorX-57);
+    assert.strictEqual(scene.frameBytes,0,'motion updates only the instrument uniforms');
+    assert.strictEqual(tick(4300,false)[1],0);
+    assert.strictEqual(scene.activePage,'tyres');
+    assert.strictEqual(tick(4630,true)[1],0,'socket still draining');
+    assert.strictEqual(tick(4660,false)[1],0);
+    assert.strictEqual(tick(4760,false)[1],.5);
+    assert.strictEqual(tick(4860,false)[1],1);
+    scene.next(4880,false);
+    tick(4880,false);
+    assert.ok(Math.abs(tick(5030,false)[1]-.4)<.001);
+    assert.ok(Math.abs(tick(5190,true)[1]-.4)<.001);
+    scene.next(5200,true);
+    assert.strictEqual(scene.pendingBC,1);
+    assert.strictEqual(tick(5250,false)[1],0);
+    assert.strictEqual(scene.activePage,'sport');
+    tick(5283,false);
+    assert.strictEqual(tick(5483,false)[1],1);
+    tick(5520,false);
+    assert.strictEqual(scene.pendingBC,0);
+    assert.strictEqual(tick(5720,false)[1],0);
+    assert.strictEqual(scene.activePage,'default');
+    tick(5753,false);
+    assert.strictEqual(tick(5903,false)[0],.5);
+    assert.deepStrictEqual(tick(6053,false).slice(0,2),[0,1]);
+    assert.strictEqual(scene.widgets.bc.pending,null);
+    assert.strictEqual(scene.sent.u_motion[3],anchorX);
+    const still=new (lib('idv7').Scene)(theme,{get:k=>k==='id8BCMotion'?false:undefined},true);
+    assert.ok(!still.widgets.bc && !still.fs.includes('u_bc'),'instant switch uses the original program');
     assert.strictEqual(scene.fs,program);
     assert.strictEqual(cr.layers.size,2,'one static texture and one panel, no widget layers');
 });

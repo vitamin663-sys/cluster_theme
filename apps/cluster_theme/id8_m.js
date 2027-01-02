@@ -569,7 +569,7 @@ function tripText(i,d){
     return {left,total,trip,totalW,tripW};
 }
 function body(s,i,get,v,cruise){
-    const page=get('info')===false?'default':s.page;
+    const page=get('info')===false?'default':s.paintPage||s.page;
     const wide=page!=='default';
     const key=page==='map'&&!s.widgets?'map':layoutFor(page);
     if(s.layout!==key){
@@ -660,6 +660,23 @@ function draw(s,i) {
         s.lit=lit;
     }
     body(s,i,get,v,cruise);
+    if (s.widgets && s.widgets.bc) {
+        const bc=s.widgets.bc;
+        const wide=s.activePage!=='default';
+        const x=bc.pending?bc.open:Number(wide);
+        const alpha=bc.pending?bc.opacity:1;
+        s.widgets.set('u_bc',[x,alpha,cruise.c?1:0,s.activePage==='assisted'?1:0]);
+        if (bc.pending) {
+            const vals=s.widgets.values;
+            const motion=vals.u_motion,gear=vals.u_gear;
+            // The main glyph and its prefix round to different anchors.
+            motion[3]=Math.round(634-57*x);
+            if(gear[1]>=0){
+                gear[0]+=Math.round(96*x)-(wide?96:0);
+                gear[2]+=Math.round(97*x)-(wide?97:0);
+            }
+        }
+    }
     fill(s,'fuel',290,313,finite(i.fuel)?i.fuel/(get('tankLitres')||83):0);
     fill(s,'oil',1225,314,finite(i.oil)?(i.oil-50)/100:0);
     rail(s,true,speedY(v||0),cruise.active&&cruise.speed>0?cruise.speed:null);

@@ -291,10 +291,10 @@ class Cluster extends NskEngine {
     _idvInput() {
         const i = this._input();
         // Commit one selection for the map host and the instrument layer together.
-        if (this.idv.pendingBC) this.idv.settleBC(this.now(), this.cr && this.cr.blocked);
+        const page=this.idv.tickBC(this.now(),this.cr && this.cr.blocked);
         const rect = this.idv.adapter.mapRect;
         const supported = this.cr && this.cr.hostLayers;
-        const want = !!(rect && supported && this.idv.page === 'map' &&
+        const want = !!(rect && supported && page === 'map' &&
             this.settings.get('info') !== false && this.sig.healthy() && !this._givingWay());
         this.map.step(want, i.speed, rect, this.idv.adapter.nativeMapCrop);
         // During first-picture acquisition sample only an idle connection.

@@ -1,6 +1,10 @@
 # Cluster Theme
 
-**Status: 0.30.5, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+**Status: 0.30.6, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+
+## ID8 M · 0.30.6
+
+BC opens and closes the centre in 300 ms. Only the widget fades out and back in (200 ms each way). To use the 0.30.5 display path, switch off **ID8 M / BC fade and moving dials** in All settings, then Hide and Show while parked. Vehicle verification is pending.
 
 ## ID8 M · 0.30.5
 

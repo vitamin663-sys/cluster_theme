@@ -131,7 +131,10 @@ function shader(bars, view, packedRGB, widgets) {
     const lines = ['precision highp float;', 'varying vec2 v_uv;', 'uniform sampler2D u_art;',
         'uniform vec4 u_map;', 'uniform float u_a;', 'uniform vec4 u_light;'];
     for (let i = 0; i < bars.length; i += 4) lines.push('uniform vec4 u_b' + (i / 4) + ';');
-    if (widgets) lines.push(require('./id8_live').shader(widgets.atlas));
+    if (widgets) {
+        lines.push(require('./id8_live').shader(widgets.atlas));
+        if (widgets.bc) lines.push(require('./id8_bc').shader());
+    }
     lines.push('void main(){ vec2 p=v_uv*vec2(1920.,720.); vec3 rgb=vec3(0.);');
     bars.forEach((b,i) => {
         const f = 'u_b' + Math.floor(i / 4) + '.' + 'xyzw'[i % 4];
@@ -162,7 +165,7 @@ function shader(bars, view, packedRGB, widgets) {
             'col+=max(lane-1.,0.);',
             'vec4 a=texel(col); vec4 b=texel(col+1.);',
             'rgb=lane<.5?a.rgb:lane<1.5?vec3(a.a,b.rg):lane<2.5?vec3(a.ba,b.r):a.gba;',
-            '}', 'rgb=instruments(rgb,pixel);',
+            '}', widgets.bc ? 'rgb=instruments(bcFace(rgb,pixel),pixel);' : 'rgb=instruments(rgb,pixel);',
             '}else rgb=vec3(7.,7.,9.)/255.;');
     } else if (packedRGB) {
         lines.push('float x=floor(uv.x*1920.); float group=floor(x*0.25); float lane=x-4.*group;',
@@ -185,13 +188,15 @@ function shader(bars, view, packedRGB, widgets) {
                 'inside*=smoothstep(vec2(0.),vec2(75.,33.),edge-vec2(flank,0.));',
                 'vec2 card=step(u_card.xy,pixel)-step(u_card.zw,pixel);',
                 'inside.x*=1.-card.x*card.y;',
+                widgets.bc ? 'inside.x*=u_bc.y;' : '',
                 'rgb*=1.-inside.x*inside.y;');
         } else lines.push('inside *= smoothstep(vec2(0.),vec2(75.,33.),edge);');
     }
     lines.push(
         'if(u_light.z>0.5 && panel.x>=690. && panel.x<1280. && panel.y>=584.){gl_FragColor=vec4(0.);return;}',
         'gl_FragColor=vec4(rgb*u_light.x,u_a*u_light.y*(1.-inside.x*inside.y)); }');
-    return lines.join('\n');
+    const program=lines.join('\n');
+    return widgets && widgets.bc ? program.replace(/\s*([(){}+*,;=<>?:])\s*/g,'$1') : program;
 }
 class Scene {
     constructor(adapter, settings, livePanel) {
@@ -264,18 +269,30 @@ class Scene {
             !p.enabled.includes(this.page)) {
             this.page = p.remember ? p.last : p.start;
             this.pendingBC = 0;
+            if (this.widgets && this.widgets.bc) this.widgets.bc.pending=null;
+            this.paintPage=null;
             this.bcInFlight = false;
             this.lastBCFrame = null;
         }
         if (this.profile && p.enabled.join(',') !== this.profile.enabled.join(',')) this.pendingBC = 0;
         this.profile = p;
     }
+    // The first supervised panel tick enables animation. Direct selections
+    // (settings, startup and the software renderer) always settle immediately.
+    tickBC(now, blocked) {
+        this.liveBC=true;
+        if (this.pendingBC) this.settleBC(now,blocked);
+        const bc=this.widgets && this.widgets.bc;
+        this.paintPage=bc?bc.step(this.page,now,blocked):this.page;
+        return this.paintPage;
+    }
     // Advance from the page actually selected. A blocked socket can defer
     // presses, but must not turn two separate taps into a jump of two pages.
     bcBusy(now, blocked) {
         // Maintain the stalk's existing minimum tap interval on recovery too.
         // Otherwise two queued frames may appear just one render tick apart.
-        return blocked || this.bcInFlight || (finite(now) && finite(this.lastBCFrame) &&
+        const transition=this.widgets && this.widgets.bc && this.widgets.bc.pending;
+        return blocked || this.bcInFlight || !!transition || (finite(now) && finite(this.lastBCFrame) &&
             now >= this.lastBCFrame && now-this.lastBCFrame < require('./nsk_bc').AGAIN_MS);
     }
     next(now, blocked) {
@@ -284,12 +301,16 @@ class Scene {
             this.pendingBC++;
             return;
         }
-        this.advanceBC();
+        this.advanceBC(now);
         this.bcInFlight = !!this.widgets;
     }
-    advanceBC() {
+    advanceBC(now) {
         const p = this.profile, a = p.enabled;
+        const before=this.page;
         this.page = a[(a.indexOf(this.page) + 1) % a.length];
+        if (this.widgets && this.widgets.bc && finite(now) && this.liveBC) {
+            this.widgets.bc.begin(before,this.page,now);
+        }
         if (p.remember) {
             const all = this.get('bcWidgets') || {}, key = this.adapter.id;
             this.settings.set('bcWidgets', Object.assign({}, all, { [key]: Object.assign({}, all[key], { last: this.page }) }));
@@ -298,7 +319,7 @@ class Scene {
     settleBC(now, blocked) {
         if (!this.pendingBC || this.bcBusy(now, blocked)) return;
         this.pendingBC--;
-        this.advanceBC();
+        this.advanceBC(now);
         this.bcInFlight = true;
     }
     // Restore only changed areas. A speed or BC update never uploads the whole panel.
@@ -352,7 +373,7 @@ class Scene {
             if (!input.mapLive) this.mapWindow = null;
             return;
         }
-        this.mapWindow = input.mapLive && this.page === 'map' ? this.adapter.mapRect : null;
+        this.mapWindow = input.mapLive && (this.paintPage || this.page) === 'map' ? this.adapter.mapRect : null;
         const values = this.adapter.values(input, this.get);
         this.fill = this.bars.map(b => {
             const v = values[b.binding.signal], { min,max } = b.binding;
@@ -368,6 +389,7 @@ class Scene {
         const a = this.asset = cr.asset({target:'panel', w, h, format:'rgba8', sampling:this.packedRGB?'nearest':'bilinear'});
         const pixels = atlas ? atlas.upload(require('./id8_live').fullPanel(this.art,packRGB)) :
             this.packedRGB ? packRGB(this.art,[{x:0,y:0,w,h:720}]) : Buffer.from(this.art.d.buffer);
+        if (this.widgets && this.widgets.bc) require('./id8_bc').install(pixels);
         if (!a || !cr.pixels(a,null,pixels)) throw Error('IDV7 texture rejected');
         const r = this.ref = cr.effect(Object.assign({target:'panel', klass:'content', z:0, fs:this.fs},this.box));
         if (!r) throw Error('IDV7 effect rejected');
@@ -386,6 +408,15 @@ class Scene {
     send(visible, brightness, nativeBar, now) {
         const cr = this.cr, r = this.ref;
         this.frameBytes = 0;
+        // Close the aperture before replacing its video or BC pixels. The
+        // client can drain a large panel upload several ticks after this call.
+        const bc=this.widgets && this.widgets.bc;
+        if(bc && bc.pending && bc.opacity===0 && this.sent.u_bc && this.sent.u_bc[1]>0) {
+            const curtain=this.sent.u_bc.slice();
+            curtain[1]=0;
+            cr.uniform(r,'u_bc',curtain);
+            this.sent.u_bc=curtain;
+        }
         if (this.regions.length) {
             let rects = this.regions.map(x=>x.rect), bytes;
             if (this.packedRGB) {
@@ -399,8 +430,10 @@ class Scene {
                     return {x:left,y,w:Math.ceil((x+w)/4)*3-left,h};
                 });
                 if (this.widgets) {
+                    if (this.widgets.bc) rects=require('./id8_bc').patches(rects);
                     const asset = this.sentPage!==this.activePage && cr.layers && cr.layers.get(this.asset);
-                    const packed = require('./id8_live').panelUpdate(this.art,rects,packRGB,asset && asset.image,mergeRegions);
+                    const packed = require('./id8_live').panelUpdate(this.art,rects,packRGB,asset && asset.image,
+                        this.widgets.bc ? dirty=>require('./id8_bc').patches(mergeRegions(dirty)) : mergeRegions);
                     rects = packed.rects;
                     bytes = packed.bytes;
                 } else bytes = packRGB(this.art,rects);
@@ -410,6 +443,7 @@ class Scene {
         }
         this.sentPage = this.activePage;
         if (this.bcInFlight && this.activePage===this.page) {
+            if (this.widgets.bc && this.widgets.bc.pending) this.widgets.bc.pending.uploaded=true;
             this.bcInFlight = false;
             this.lastBCFrame = finite(now) ? now : Date.now();
         }

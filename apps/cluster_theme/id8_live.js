@@ -11,6 +11,7 @@ function mask(glyph) {
 function prepare(scene) {
     const a=makeAtlas(scene.pictures);
     scene.widgets=new LivePanel(a);
+    if (scene.get('id8BCMotion')!==false) scene.widgets.bc=new (require('./id8_bc').Transition)();
 }
 class LivePanel {
     constructor(atlas) {
@@ -87,7 +88,7 @@ vec3 instruments(vec3 rgb,vec2 p){
     vec2 level=p-(left?vec2(348.,376.):vec2(1470.,377.));
     if(level.y>=(left?u_fuel.x:u_oil.x) && within(level,vec2(left?144.:150.,185.))){
         float n=level.y*(left?144.:150.)+level.x;
-        rgb=over(rgb,left?${mask(a.fuel)}n):${mask(a.oil)}n));
+        rgb=over(rgb,maskAt(left?${f(a.fuel.mask)}:${f(a.oil.mask)},left?${f(a.fuel.table)}:${f(a.oil.table)},n));
     }
     vec2 tick=p-u_lit.xy;
     if(within(tick,vec2(36.,29.)) && (u_motion.w>=600. || p.x>=1645. || p.y<78.))

@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ID8 M · BC 전환 비교</title>
+<style>
+:root{color-scheme:dark;--ice:#6bd8ff;--line:#263343}
+*{box-sizing:border-box}body{margin:0;color:#edf5ff;background:#080d14;font:15px/1.5 "Segoe UI","Malgun Gothic",sans-serif}
+main{width:min(100% - 32px,1480px);margin:auto;padding:22px 0}
+header,nav,.control,figcaption,.timeline,.tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,figcaption{justify-content:space-between}h1{font-size:23px;letter-spacing:-.6px;margin:0}h1 i{font-style:normal;color:var(--ice);margin-right:10px}
+small,footer{color:#a3b3c6;font-size:13px}button,select{background:#121d2a;color:#e4edf9;border:1px solid #314156;border-radius:7px;padding:9px 13px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#7acfff}button:focus-visible,select:focus-visible{outline:2px solid white}
+button.active,#bc{background:#9febff;color:#07131d;font-weight:650;border-color:transparent}
+nav{margin:18px 0 14px}.control{gap:6px}label{color:#b6c7d9;font-size:13px}
+#displays{display:grid;gap:14px}figure{margin:0;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#060609}
+figcaption{background:#101823;padding:8px 15px;font-weight:600;font-size:14px}
+figcaption span:last-child{color:#a5b8d0;font-weight:400}#new figcaption strong{color:var(--ice)}
+canvas{width:100%;display:block;aspect-ratio:8/3;background-size:42.5% 64.444444%;background-position:52.355072% 46.09375%;background-repeat:no-repeat}
+#displays.both{grid-template-columns:1fr 1fr}
+#displays.stack{grid-template-columns:1fr;max-width:min(100%, calc((100vh - 300px)*1.33));min-width:min(750px,100%);margin:auto}
+#displays.after #old,#displays.before #new{display:none}
+.timeline{margin:16px 0;gap:12px}.timeline input{min-width:100px;flex:1;accent-color:var(--ice)}output{font-variant-numeric:tabular-nums;color:var(--ice);min-width:125px}
+.tabs{gap:5px}.tabs button{padding:6px 11px;font-size:13px}.settings{display:flex;gap:16px;flex-wrap:wrap;margin:14px 0}
+footer{margin-top:17px;border-top:1px solid var(--line);padding-top:14px}
+#error{color:#ffb59e;white-space:pre-wrap}#step{color:#b8c8d9;font-size:14px}
+@media(max-width:950px){#displays.both{grid-template-columns:1fr}main{width:96%}button,select{padding:7px;font-size:13px}}
+</style>
+<main>
+<header><h1><i>ID8 M</i>BC 위젯 전환 비교</h1>
+<div class="tabs" id="modes"><button data-mode="both" class="active">나란히</button><button data-mode="stack">위아래</button><button data-mode="before">기존만</button><button data-mode="after">적용만</button></div></header>
+<nav>
+<select id="from" aria-label="시작 화면"></select><button id="swap" title="출발과 도착 바꾸기" aria-label="방향 바꾸기">⇄</button><select id="to" aria-label="도착 화면"></select>
+<button id="replay">다시 재생</button><button id="bc">BC 다음 ›</button>
+<button id="run">자동 순환</button><button id="pause">일시 정지</button>
+</nav>
+<div id="error" role="alert">앱 셰이더와 원본 그림을 불러오는 중…</div>
+<div id="displays" class="both">
+<figure id="old"><figcaption><strong>기존 · 효과 끔</strong><span id="beforePage"></span></figcaption><canvas width="1920" height="720" id="control"></canvas></figure>
+<figure id="new"><figcaption><strong>0.30.6 · 배경 공유 + 중앙 페이드</strong><span id="afterPage"></span></figcaption><canvas width="1920" height="720" id="motion"></canvas></figure>
+</div>
+<div class="timeline"><button id="prev" aria-label="16ms 뒤로">−16</button><input type="range" id="seek" min="0" max="1000" step="1" value="0" aria-label="전환 시점"><button id="next" aria-label="16ms 앞으로">+16</button><output id="time"></output><span id="step"></span></div>
+<div class="settings">
+<label>위젯 준비 시간 <select id="delay"><option value="0">즉시</option><option value="100">100 ms</option><option value="200" selected>200 ms</option><option value="500">500 ms</option><option value="1000">1초</option><option value="2000">2초</option></select></label>
+<label>페이드 한 방향 <select id="fade"><option>100</option><option selected>200</option><option>300</option><option>400</option></select> ms</label>
+<label>게이지 이동 <select id="slide"><option>200</option><option selected>300</option><option>400</option><option>500</option></select> ms</label>
+<label>재생 속도 <select id="rate"><option value="1">1×</option><option value=".5">0.5×</option><option value=".25">0.25×</option><option value=".1">0.1×</option></select></label>
+</div>
+<div class="tabs" id="examples"><button data-pair="default tyres">기본 → 타이어</button><button data-pair="tyres sport">타이어 → 스포츠</button><button data-pair="sport default">스포츠 → 기본</button><button data-pair="media trip">미디어 → 트립</button><button data-pair="map media">지도 → 미디어</button></div>
+<footer>1920 × 720 · 앱의 GLSL ES 셰이더를 PC WebGL로 실행합니다. 차량 신호와 지도는 예시이며 준비 시간은 두 화면에 공통으로 적용한 가정값입니다. 스페이스바로 재생과 정지, 방향키로 시점 이동, B로 다음 위젯을 선택합니다.</footer>
+</main>
+<script>
+'use strict';
+const scene=/*SCENE*/;
+const $=id=>document.getElementById(id);
+const names={default:'기본',tyres:'타이어',map:'지도',media:'미디어',sport:'스포츠',trip:'트립',assisted:'주행 보조',gmeter:'G 미터',setup:'설정',temps:'온도'};
+const keys=Object.keys(scene.pages);
+async function inflate(str){
+    const bytes=Uint8Array.from(atob(str),c=>c.charCodeAt(0));
+    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+function makePanel(canvas,animated,bytes) {
+    const gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false,preserveDrawingBuffer:true});
+    if(!gl)throw Error('WebGL을 사용할 수 없습니다. Edge 또는 Chrome에서 그래픽 가속을 확인해 주세요.');
+    const program=gl.createProgram();
+    function compile(type,src) {
+        const sh=gl.createShader(type);
+        gl.shaderSource(sh,src);
+        gl.compileShader(sh);
+        if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+        gl.attachShader(program,sh);
+    }
+    compile(gl.VERTEX_SHADER,'attribute vec2 a; varying vec2 v_uv; void main(){gl_Position=vec4(a,0.,1.);v_uv=vec2(a.x,-a.y)*.5+.5;}');
+    compile(gl.FRAGMENT_SHADER,animated?scene.shader:scene.original);
+    gl.linkProgram(program);
+    if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+    const v=gl.getAttribLocation(program,'a');
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(v);
+    gl.vertexAttribPointer(v,2,gl.FLOAT,false,0,0);
+    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
+    for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,scene.w,scene.h,0,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+    const loc=k=>gl.getUniformLocation(program,k);
+    gl.uniform1f(loc('u_a'),1);
+    const bc=loc('u_bc');
+    let last=null;
+    return function(page,open,alpha){
+        if(!animated&&last===page)return;
+        const item=scene.pages[page],u=item.uniforms;
+        if(last!==page){
+            canvas.style.backgroundImage=page==='map'?navBackground:'none';
+            if(animated)gl.texSubImage2D(gl.TEXTURE_2D,0,167,78,999,524,gl.RGBA,gl.UNSIGNED_BYTE,item.patch);
+            else gl.texSubImage2D(gl.TEXTURE_2D,0,167,78,999,524,gl.RGBA,gl.UNSIGNED_BYTE,item.original);
+            for(const [k,val] of Object.entries(u)){
+                if(k==='u_art'||k==='u_road')gl.uniform1i(loc(k),0);
+                else gl.uniform4fv(loc(k),val);
+            }
+            last=page;
+        }
+        if(animated){
+            // The prefix anchor rounds independently from the main digit.
+            const closed=scene.pages.default.uniforms,wide=scene.pages.tyres.uniforms;
+            const slide=(k,n)=>Math.round(closed[k][n]+(wide[k][n]-closed[k][n])*open);
+            const gear=u.u_gear;
+            gl.uniform4f(loc('u_gear'),slide('u_gear',0),gear[1],slide('u_gear',2),gear[3]);
+            const digits=u.u_motion;
+            gl.uniform4f(loc('u_motion'),digits[0],digits[1],digits[2],slide('u_motion',3));
+            gl.uniform4f(bc,open,alpha,u.u_bc[2],u.u_bc[3]);
+        }
+        gl.drawArrays(gl.TRIANGLES,0,3);
+        if(gl.getError())throw Error('WebGL draw failed: '+page);
+    };
+}
+
+const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+function transition(a,b,delay,fade,slide){
+    const opening=a==='default', closing=b==='default';
+    const darkAt=opening?Math.max(delay,slide):Math.max(delay,fade);
+    const duration=darkAt+(closing?slide:fade);
+    function frame(t){
+        const incoming=t>=darkAt;
+        const baseline=t>=delay?b:a;
+        let open=1;
+        if(opening)open=smooth(t/slide);
+        if(closing)open=1-smooth((t-darkAt)/slide);
+        let brightness=0;
+        if(incoming && !closing)brightness=smooth((t-darkAt)/fade);
+        if(!incoming && !opening){
+            const edge=fade*.25;
+            brightness=1-.6*smooth(t/(fade-edge))-.4*smooth((t-darkAt+edge)/edge);
+        }
+        let state=incoming?'페이드 인':opening?'게이지 열림':'페이드 아웃';
+        if(!incoming&&t<darkAt-fade*.25&&t>=fade*.75&&!opening)state='준비 대기';
+        if(opening && t>=slide && !incoming)state='준비 대기';
+        if(incoming&&closing)state='게이지 복귀';
+        if(t>=duration)state='완료';
+        return {baseline,page:incoming?b:a,open,brightness,state,incoming};
+    }
+    return {frame,duration,darkAt};
+}
+// Small offline map fixture behind the actual aperture. No external map service.
+function navigation(){
+    const map=document.createElement('canvas');
+    map.width=816;
+    map.height=464;
+    const ctx=map.getContext('2d');
+    ctx.fillStyle='#192433';
+    ctx.fillRect(0,0,816,464);
+    ctx.lineJoin='round';
+    const line=(path,color,width)=>{
+        ctx.strokeStyle=color;
+        ctx.lineWidth=width;
+        ctx.stroke(new Path2D(path));
+    };
+    for(let j=-3;j<12;j++){
+        line('M0 '+(j*64)+' l840 -144','#344a5a',2);
+        line('M'+(j*94)+' 0 l96 470','#344a5a',2);
+    }
+    const route='M305 490 Q395 381 408 296 T495 214 L633 189 Q715 172 741 34';
+    for(const road of ['M-8 368 Q177 160 339 231 T827 122',route,'M37 62 L270 194 Q410 327 702 409']){
+        line(road,'#0e1622',15);
+        line(road,'#8298aa',9);
+    }
+    line(route,'#32baff',7);
+    ctx.fillStyle='#d6e1e7';
+    ctx.font='16px sans-serif';
+    ctx.fillText('Gangnam',537,323);
+    ctx.fillText('Seoul',189,174);
+    ctx.beginPath();
+    ctx.arc(408,296,17,0,Math.PI*2);
+    ctx.fillStyle='white';
+    ctx.fill();
+    ctx.fillStyle='#1483fa';
+    ctx.fill(new Path2D('M408 282 L420 305 L408 301 L396 305 Z'));
+    return 'url('+map.toDataURL()+')';
+}
+const navBackground=navigation();
+async function start(){
+    for(const key of keys){
+        const p=scene.pages[key];
+        for(const field of ['original','patch'])p[field]=await inflate(p[field]);
+        for(const id of ['from','to'])$(id).add(new Option(names[key]||key,key));
+    }
+    const before=makePanel($('control'),false,await inflate(scene.control));
+    const after=makePanel($('motion'),true,await inflate(scene.atlas));
+    let playing=false,auto=false,elapsed=0,last=0,action,loopId;
+    const from=$('from'),to=$('to');
+    function render(t) {
+        const step=action.frame(t);
+        before(step.baseline);
+        after(step.page,step.open,step.brightness);
+        $('beforePage').textContent=names[step.baseline];
+        $('afterPage').textContent=names[step.incoming?to.value:from.value];
+        $('time').textContent=Math.round(t)+' / '+action.duration+' ms';
+        $('step').textContent=step.state+' · 위젯 '+Math.round(step.brightness*100)+'%';
+        $('seek').value=t;
+    }
+    function play(on){
+        playing=on;
+        $('pause').textContent=on?'일시 정지':'재생';
+        cancelAnimationFrame(loopId);
+        last=performance.now();
+        if(on)loopId=requestAnimationFrame(tick);
+    }
+    function jump(t){
+        play(false);
+        elapsed=Math.max(0,Math.min(action.duration,t));
+        render(elapsed);
+    }
+    function tick(now){
+        const old=elapsed;
+        elapsed+=Math.max(0,now-last)*Number($('rate').value);
+        last=now;
+        // Show the fully opaque backing even if a long PC frame crossed the swap.
+        if(old<action.darkAt && elapsed>=action.darkAt)elapsed=action.darkAt;
+        if(old<action.duration)render(Math.min(elapsed,action.duration));
+        if(elapsed>=action.duration){
+            if(!auto)return play(false);
+            if(elapsed>=action.duration+900)return advance();
+        }
+        loopId=requestAnimationFrame(tick);
+    }
+    function begin(a,b){
+        from.value=a;to.value=b;
+        action=transition(a,b,+$('delay').value,+$('fade').value,+$('slide').value);
+        $('seek').max=action.duration;
+        elapsed=0;
+        render(0);
+        play(true);
+    }
+    function advance(){
+        const a=to.value;
+        begin(a,keys[(keys.indexOf(a)+1)%keys.length]);
+    }
+    function automatic(value){
+        auto=value;
+        $('run').classList.toggle('active',auto);
+        $('run').textContent=auto?'순환 중지':'자동 순환';
+    }
+    function replay(){automatic(false);begin(from.value,to.value)}
+    function pause(){if(elapsed>=action.duration)return replay();play(!playing)}
+    function seek(t){automatic(false);jump(t)}
+    function nextWidget(){automatic(false);if(playing && elapsed<action.duration)return;advance()}
+    $('run').onclick=()=>{automatic(!auto);if(auto)begin(from.value,to.value)};
+    $('pause').onclick=pause;
+    $('bc').onclick=nextWidget;
+    $('replay').onclick=replay;
+    $('swap').onclick=()=>{automatic(false);begin(to.value,from.value)};
+    for(const k of ['delay','slide','fade','from','to'])$(k).onchange=()=>{
+        if(from.value===to.value){
+            const other=k==='from'?to:from;
+            other.value=keys[(keys.indexOf(other.value)+1)%keys.length];
+        }
+        replay();
+    };
+    $('seek').oninput=e=>seek(+e.target.value);
+    $('prev').onclick=()=>seek(elapsed-16);
+    $('next').onclick=()=>seek(elapsed+16);
+    for(const button of $('examples').children)button.onclick=()=>{
+        automatic(false);
+        begin(...button.dataset.pair.split(' '));
+    };
+    for(const button of $('modes').children)button.onclick=()=>{
+        $('displays').className=button.dataset.mode;
+        for(const item of $('modes').children)item.classList.toggle('active',button===item);
+    };
+    window.onkeydown=e=>{
+        if(['INPUT','SELECT'].includes(e.target.tagName)||e.altKey||e.ctrlKey)return;
+        switch(e.code){
+        case 'Space':pause();break;
+        case 'KeyB':if(!e.repeat)nextWidget();break;
+        case 'ArrowLeft':seek(elapsed-16);break;
+        case 'ArrowRight':seek(elapsed+16);break;
+        default:return;
+        }
+        e.preventDefault();
+    };
+    $('error').hidden=true;
+    window.compare={before,after,begin,jump,transition};
+    begin('default','tyres');
+    automatic(true);
+}
+start().catch(e=>{$('error').hidden=false;$('error').textContent=e.message;console.error(e)});
+</script>
+</html>
