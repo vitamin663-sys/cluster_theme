@@ -898,11 +898,16 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
     }
     // Revisit closed, hosted and common backgrounds. The network copy must
     // match every final byte even when a layout draw erased the previous text.
+    let prior=scene.page;
     for(const page of ['map','media','default','tyres','map','media','sport','trip','assisted','gmeter','setup','temps','default']){
         scene.page=page;
         update({});
         replay();
         assert.ok(frames.length===1 && frames[0].length<2000000, page+' redundant layout upload');
+        if((prior==='tyres'&&page==='map')||(prior==='map'&&page==='media')){
+            assert.ok(frames[0].length<700000,'map switch should reuse the wide face');
+        }
+        prior=page;
         frames.length=0;
     }
     const program=scene.fs;
@@ -939,6 +944,9 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
     frames.length=0;
     update({mapLive:true,route:null});
     assert.deepStrictEqual(scene.sent.u_card,[0,0,0,0]);
+    scene.closeMap();
+    assert.deepStrictEqual(scene.sent.u_map,[0,0,0,0],'seal the opening before releasing the video');
+    assert.strictEqual(scene.mapWindow,null);
     replay();
     frames.length=0;
     update({mapLive:false});

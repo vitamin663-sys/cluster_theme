@@ -156,7 +156,10 @@ class Cluster extends NskEngine {
                 this.state === 'on' && !this._givingWay() && !this.vs.hold() && !this.vs.drop()) {
                 previous = this.idv || { cr: this.cr, ref: this.refs[this.layers.findIndex(l => l.name === 'bg')],
                     asset: this.assetRefs.grain };
-                if (this.map.state !== 'off') this.cr.unhost('map');
+                if (this.map.state !== 'off') {
+                    if (this.idv && this.idv.widgets) this.idv.closeMap();
+                    this.cr.unhost('map');
+                }
                 if (!this.idv) {
                     // Release text before its fonts, then effects before sampled assets.
                     const drops = this.texts.map(t => t.ref).concat(this.fontRef, this.fontRefM,
@@ -294,6 +297,15 @@ class Cluster extends NskEngine {
         const want = !!(rect && supported && this.idv.page === 'map' &&
             this.settings.get('info') !== false && this.sig.healthy() && !this._givingWay());
         this.map.step(want, i.speed, rect, this.idv.adapter.nativeMapCrop);
+        // During first-picture acquisition sample only an idle connection.
+        // Keep the engine's regular watchdog and its missed-reply count intact.
+        if (this.idv.widgets && this.map.state === 'asking' && !this.unanswered && !this.cr.blocked) {
+            const now = this.now();
+            if (now-this.map.at < 1500 && now >= (this.nextMapProbe || 0)) {
+                this.nextMapProbe = now+100;
+                this._askStatus();
+            }
+        }
         i.mapLive = want && this.map.open();
         i.mapStatus = supported ? 'Waiting for map' : 'Map hosting unavailable';
         if (!this._routeWanted()) i.route = null;

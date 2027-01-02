@@ -224,7 +224,10 @@ class NskEngine {
         // 0.19.0: the map window: asks cluster-render for the map target's video under our layers, and gives it back
         this.map = new MapWindow({ log: this.log, now: this.now,
             host: (r, crop) => (this.cr ? this.cr.host('panel', hostOptions(r,this.cr.targets,crop)) : false),
-            unhost: () => { try { if (this.cr) this.cr.unhost('map'); } catch (e) { /* gone */ } } });
+            unhost: () => {
+                if (this.idv && this.idv.widgets) this.idv.closeMap();
+                try { if (this.cr) this.cr.unhost('map'); } catch (e) { /* gone */ }
+            } });
         this.stopped = false;
         this.settings.onChange(() => this._settingsChanged());
     }

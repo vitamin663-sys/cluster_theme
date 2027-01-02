@@ -558,7 +558,8 @@ function contents(i,id) {
 // Shared BC pages have the same cutouts, rails and gauge backing.
 function layoutFor(page){
     if(page==='default')return 'closed';
-    return page==='map'||page==='assisted'?page:'wide';
+    // The live shader opens the map over the common wide face.
+    return page==='assisted'?page:'wide';
 }
 function tripText(i,d){
     const total=fmt(finite(d.totalKm)?Math.floor(d.totalKm):i.odoKm);
@@ -570,7 +571,7 @@ function tripText(i,d){
 function body(s,i,get,v,cruise){
     const page=get('info')===false?'default':s.page;
     const wide=page!=='default';
-    const key=layoutFor(page);
+    const key=page==='map'&&!s.widgets?'map':layoutFor(page);
     if(s.layout!==key){
         const initial=s.layout===null;
         s.layout=key;
@@ -614,7 +615,10 @@ function body(s,i,get,v,cruise){
             [698+px(43),96+px(12),698+px(43)+px(391),96+px(12)+px(75)] : [0,0,0,0]);
         const stamp=JSON.stringify([page,values,page==='sport'&&s.peaks,(page==='map'||page==='assisted')&&turn]);
         synced(s,'widget',681,96,624,444,stamp,cv=>{
-            if(page!=='assisted'&&page!=='map')cv.d.set(s.pictures[page].d);
+            if(page==='map'&&s.widgets){
+                // Restore the exact wide backing under the turn card.
+                sub(s.pictures.wide,681-315,96-78,cv.w,cv.h,cv);
+            }else if(page!=='assisted'&&page!=='map')cv.d.set(s.pictures[page].d);
             s.layer=sub(cv,17,0,570,444,s.layer);
             const layer=s.layer;
             renderWidget(live(layer),s,page,i,values);

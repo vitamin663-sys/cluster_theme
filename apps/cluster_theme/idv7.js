@@ -184,7 +184,8 @@ function shader(bars, view, packedRGB, widgets) {
                 // aperture itself; don't filter the underlying video.
                 'inside*=smoothstep(vec2(0.),vec2(75.,33.),edge-vec2(flank,0.));',
                 'vec2 card=step(u_card.xy,pixel)-step(u_card.zw,pixel);',
-                'inside.x*=1.-card.x*card.y;');
+                'inside.x*=1.-card.x*card.y;',
+                'rgb*=1.-inside.x*inside.y;');
         } else lines.push('inside *= smoothstep(vec2(0.),vec2(75.,33.),edge);');
     }
     lines.push(
@@ -373,6 +374,14 @@ class Scene {
         cr.bind(r,'u_art',a);
         this.regions = [];
         this.sent = {};
+    }
+    // Queue the opaque instrument panel before the host releases its video.
+    closeMap() {
+        this.mapWindow = null;
+        if (this.ref && this.sent.u_map && this.sent.u_map[2]>0) {
+            this.sent.u_map = [0,0,0,0];
+            this.cr.uniform(this.ref,'u_map',this.sent.u_map);
+        }
     }
     send(visible, brightness, nativeBar, now) {
         const cr = this.cr, r = this.ref;

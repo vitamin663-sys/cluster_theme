@@ -1,3 +1,7 @@
+Jan 2 2027 (0.30.5, ID8 M, bench only)
+
+Share the wide dial background on the map page. Close the aperture before releasing hosted video. During acquisition, check for panel frames at 100 ms intervals for up to 1.5 seconds when the socket is available and the previous reply has arrived.
+
 Jan 2 2027 (0.30.4, ID8 M, bench only)
 
 ID8 M: retain the turn overlay above the hosted 816 × 464 map. Fade along the gauge rails and use a centred 1:1 crop for the standard 1088 × 480 Maps on Cluster feed. Correct the right shift-light anchor. Merge media tags with the front screen, handle incomplete artist-only events and isolate covers by track. With owner approval the shared receiver reads two fixed EGS oil-temperature identifiers from the gearbox when the engine is running and the panel is on. Source selection and timing are bench-tested; car responses and map video composition remain unverified.
