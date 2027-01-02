@@ -1,3 +1,7 @@
+Jan 2 2027 (0.30.1, ID8 M, bench only)
+
+The car showed severe ID8 M lag and a pixel memory fail-safe on 0.30.0. The live renderer now reuses v34 artwork, updates gauges and BC values separately and smooths the RPM indicator. Check map startup, BC response and stability while parked. Windows tests discover local graphics tools and read UTF-8 output.
+
 Jan 2 2027 (0.30.0, shared vehicle signals, bench only)
 
 All themes now share the same subscriptions. The selected panel supplies the only drawing loop. M Track appearance and diagnostics open from the gallery. Keep existing widget profiles, vehicle units and mode assignments.

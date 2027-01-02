@@ -26,13 +26,63 @@ function text(cv, value, x, y, size, col, align, width, font) {
     if (width) size = Math.min(size, size * width / Math.max(1, cv.textWidth(str, size, opts)));
     cv.text(str, x, y, size, col || '#f4f6fa', opts);
 }
-// Keep the BMW warning strip and the lamp areas outside the custom artwork.
+// The default box applies only to themes without their own panel geometry.
 const defaultBox = { x: 176, y: 0, w: 1600, h: 660 };
-function shader(bars, view) {
+// ID8 M has a black backing and a separate map cutout. Pack four RGB pixels
+// into three RGBA texels without reducing the panel resolution or colour depth.
+// For translucent artwork, match mix(black, colour, alpha) before uploading.
+function packRGB(art, rects) {
+    const d = art.d;
+    const size = rects.reduce((sum, r) => sum + r.w * r.h * 4, 0);
+    const out = Buffer.allocUnsafe(size);
+    let at = 0;
+    for (const r of rects) {
+        const sourceX = r.x / 3 * 4;
+        const sourceWidth = r.w / 3 * 4;
+        for (let y = r.y; y < r.y + r.h; y++) {
+            let i = (y * art.w + sourceX) * 4;
+            const end = i + sourceWidth * 4;
+            for (; i < end; i += 4) {
+                const a = d[i+3];
+                if (a === 255) {
+                    out[at++] = d[i];
+                    out[at++] = d[i+1];
+                    out[at++] = d[i+2];
+                } else {
+                    out[at++] = Math.round(d[i] * a / 255);
+                    out[at++] = Math.round(d[i+1] * a / 255);
+                    out[at++] = Math.round(d[i+2] * a / 255);
+                }
+            }
+        }
+    }
+    return out;
+}
+// A live BC reading often changes only a few digits on a large face.
+// Compare before replacing the backing, including erasures and alpha changes.
+function changedBounds(art, cv, x, y, topRow=0, endRow=cv.h) {
+    const src = new Uint32Array(cv.d.buffer,cv.d.byteOffset,cv.w*cv.h);
+    const dst = new Uint32Array(art.d.buffer,art.d.byteOffset,art.w*art.h);
+    let left=cv.w, right=-1, top=cv.h, bottom=-1;
+    for (let j=topRow; j<endRow; j++) {
+        const a=j*cv.w, b=(y+j)*art.w+x;
+        let l=0, r=cv.w-1;
+        while (l<=r && src[a+l]===dst[b+l]) l++;
+        if (l>r) continue;
+        while (r>l && src[a+r]===dst[b+r]) r--;
+        left=Math.min(left,l);
+        right=Math.max(right,r);
+        top=Math.min(top,j);
+        bottom=j;
+    }
+    return right<0 ? null : {x:x+left,y:y+top,w:right-left+1,h:bottom-top+1};
+}
+function shader(bars, view, packedRGB, widgets) {
     const box = view ? view.panel : defaultBox;
     const lines = ['precision highp float;', 'varying vec2 v_uv;', 'uniform sampler2D u_art;',
         'uniform vec4 u_map;', 'uniform float u_a;', 'uniform vec4 u_light;'];
     for (let i = 0; i < bars.length; i += 4) lines.push('uniform vec4 u_b' + (i / 4) + ';');
+    if (widgets) lines.push(require('./id8_live').shader(widgets.atlas));
     lines.push('void main(){ vec2 p=v_uv*vec2(1920.,720.); vec3 rgb=vec3(0.);');
     bars.forEach((b,i) => {
         const f = 'u_b' + Math.floor(i / 4) + '.' + 'xyzw'[i % 4];
@@ -44,8 +94,29 @@ function shader(bars, view) {
         const a = view.source;
         lines.push('vec2 uv = (vec2('+a.x+'.,'+a.y+'.) + v_uv * vec2('+a.w+'.,'+a.h+'.)) / vec2(1920.,720.);');
     }
-    lines.push('vec4 a=texture2D(u_art,'+(view?'uv':'v_uv')+'); rgb=mix(rgb,a.rgb,a.a);',
-        'vec2 inside=step(u_map.xy,v_uv)-step(u_map.zw,v_uv);',
+    if (widgets) {
+        lines.push('vec2 pixel=floor(uv*vec2(1920.,720.));',
+            'if(pixel.y<656.){',
+            'rgb=vec3(7.,7.,9.)/255.;',
+            'if(pixel.y>=506.||(pixel.x>=92.&&pixel.x<1836.)){',
+            'float group=floor(pixel.x*.25); float lane=pixel.x-4.*group;',
+            'float col=group*3.-69.+pixel.y*1308.;',
+            'if(pixel.x<92.)col=858048.+(pixel.y-506.)*69.+group*3.;',
+            'if(pixel.x>=1836.)col=868398.+(pixel.y-506.)*63.+(group-459.)*3.;',
+            'col+=max(lane-1.,0.);',
+            'vec4 a=texel(col); vec4 b=texel(col+1.);',
+            'rgb=lane<.5?a.rgb:lane<1.5?vec3(a.a,b.rg):lane<2.5?vec3(a.ba,b.r):a.gba;',
+            '}', 'rgb=instruments(rgb,pixel);',
+            'if(pixel.x>=698.&&pixel.x<1268.&&pixel.y>=96.&&pixel.y<540.)rgb=widget(rgb,pixel-vec2(698.,96.));',
+            '}else rgb=vec3(7.,7.,9.)/255.;');
+    } else if (packedRGB) {
+        lines.push('float x=floor(uv.x*1920.); float group=floor(x*0.25); float lane=x-4.*group;',
+            'float col=group*3.+max(lane-1.,0.);',
+            'vec4 a=texture2D(u_art,vec2((col+0.5)/1440.,uv.y));',
+            'vec4 b=texture2D(u_art,vec2((min(col+1.,1439.)+0.5)/1440.,uv.y));',
+            'rgb=lane<0.5?a.rgb:lane<1.5?vec3(a.a,b.rg):lane<2.5?vec3(a.ba,b.r):a.gba;');
+    } else lines.push('vec4 a=texture2D(u_art,'+(view?'uv':'v_uv')+'); rgb=mix(rgb,a.rgb,a.a);');
+    lines.push('vec2 inside=step(u_map.xy,v_uv)-step(u_map.zw,v_uv);',
         'vec2 panel=v_uv*vec2('+box.w+'.,'+box.h+'.)+vec2('+box.x+'.,'+box.y+'.);');
     if(view) {
         // The host supplies the moving map underneath the live BC texture.
@@ -58,7 +129,7 @@ function shader(bars, view) {
     return lines.join('\n');
 }
 class Scene {
-    constructor(adapter, settings) {
+    constructor(adapter, settings, livePanel) {
         this.adapter = adapter;
         this.settings = settings;
         this.get = k => settings.get(k);
@@ -113,10 +184,12 @@ class Scene {
         this.regions = [];
         this.page = null;
         this.refresh(true);
+        if (livePanel && adapter.livePanel) adapter.livePanel(this);
         adapter.prepare(this);
         theme.components.forEach(c => { if (c.type === 'image' && !c.conditional) delete pic[c.props.asset]; });
         this.box = adapter.view ? adapter.view.panel : defaultBox;
-        this.fs = shader(this.bars, adapter.view);
+        this.packedRGB = theme.packedRGB;
+        this.fs = shader(this.bars, adapter.view, this.packedRGB, this.widgets);
     }
     refresh(first) {
         const raw = (this.get('bcWidgets') || {})[this.adapter.id] || {};
@@ -139,10 +212,29 @@ class Scene {
         const { x,y,w,h } = rect;
         const old = this.cache[id] || (this.cache[id] = { bg: sub(this.art,x,y,w,h) });
         if (old.value === value) return;
-        const cv = surface || sub(old.bg,0,0,w,h);
+        let cv = surface;
+        if (!cv && this.packedRGB && (id==='widget' || id==='status')) {
+            cv = old.work || (old.work = new Canvas(w,h));
+            cv.d.set(old.bg.d);
+        }
+        if (!cv) cv = sub(old.bg,0,0,w,h);
         draw(cv);
+        if (old.work && this.widgets && id==='widget') {
+            // A BC switch often changes only the centre of the original face.
+            // Keep at most six strips, leaving room for the other instruments
+            // in the service's 16-rectangle frame.
+            const band=Math.ceil(h/6);
+            for(let start=0; start<h; start+=band){
+                const dirty=changedBounds(this.art,cv,x,y,start,Math.min(h,start+band));
+                if(dirty)this.regions.push({rect:dirty});
+            }
+        } else {
+            const compare = old.work && (id==='status'||old.page===this.page);
+            const dirty = compare ? changedBounds(this.art,cv,x,y) : {x,y,w,h};
+            if (dirty) this.regions.push({rect:dirty,bytes:this.packedRGB ? null : Buffer.from(cv.d.buffer)});
+        }
         put(this.art,cv,x,y);
-        this.regions.push({ rect: { x,y,w,h }, bytes: Buffer.from(cv.d.buffer) });
+        old.page = this.page;
         old.value = value;
     }
     field(id, value) {
@@ -153,8 +245,14 @@ class Scene {
                 this.ink(style.color),style.align,item.w-6,style.weight === 'bold' ? 'bold' : 'label');
         });
     }
-    update(input) {
+    update(input, blocked) {
         this.regions = [];
+        // Avoid accumulating stale rectangles while the socket drains. Clear
+        // a closed cutout immediately, but wait for the new art before opening.
+        if (blocked && this.packedRGB) {
+            if (!input.mapLive) this.mapWindow = null;
+            return;
+        }
         this.mapWindow = input.mapLive && this.page === 'map' ? this.adapter.mapRect : null;
         const values = this.adapter.values(input, this.get);
         this.fill = this.bars.map(b => {
@@ -165,23 +263,50 @@ class Scene {
     }
     mount(cr) {
         this.cr = cr;
-        const a = this.asset = cr.asset({target:'panel', w:1920, h:720, format:'rgba8', sampling:'bilinear'});
-        if (!a || !cr.pixels(a,null,Buffer.from(this.art.d.buffer))) throw Error('IDV7 texture rejected');
+        const atlas = this.widgets && this.widgets.atlas;
+        const w = atlas ? require('./id8_atlas').WIDTH : this.packedRGB ? 1440 : 1920;
+        const h = atlas ? atlas.height : 720;
+        const a = this.asset = cr.asset({target:'panel', w, h, format:'rgba8', sampling:this.packedRGB?'nearest':'bilinear'});
+        const pixels = atlas ? atlas.upload(require('./id8_live').fullPanel(this.art,packRGB)) :
+            this.packedRGB ? packRGB(this.art,[{x:0,y:0,w,h:720}]) : Buffer.from(this.art.d.buffer);
+        if (!a || !cr.pixels(a,null,pixels)) throw Error('IDV7 texture rejected');
         const r = this.ref = cr.effect(Object.assign({target:'panel', klass:'content', z:0, fs:this.fs},this.box));
         if (!r) throw Error('IDV7 effect rejected');
         cr.bind(r,'u_art',a);
+        if (atlas) cr.bind(r,'u_road',a);
         this.regions = [];
         this.sent = {};
     }
     send(visible, brightness, nativeBar) {
         const cr = this.cr, r = this.ref;
-        if (this.regions.length && !cr.pixels(this.asset,this.regions.map(x=>x.rect),this.regions.length===1 ? this.regions[0].bytes : Buffer.concat(this.regions.map(x=>x.bytes))))
-            throw Error('IDV7 frame rejected');
+        if (this.regions.length) {
+            let rects = this.regions.map(x=>x.rect), bytes;
+            if (this.packedRGB) {
+                // Read the final composition once, even when the new BC layout
+                // also contains the widget, speed, gear and rail patches.
+                rects = rects.filter((a,i) => !rects.some((b,j) => i!==j && a.x>=b.x && a.y>=b.y &&
+                    a.x+a.w<=b.x+b.w && a.y+a.h<=b.y+b.h && (j<i || a.w<b.w || a.h<b.h)));
+                rects = rects.map(({x,y,w,h}) => {
+                    const left = Math.floor(x/4)*3;
+                    return {x:left,y,w:Math.ceil((x+w)/4)*3-left,h};
+                });
+                if (this.widgets) {
+                    const packed = require('./id8_live').panelUpdate(this.art,rects,packRGB);
+                    rects = packed.rects;
+                    bytes = packed.bytes;
+                } else bytes = packRGB(this.art,rects);
+            } else bytes = this.regions.length===1 ? this.regions[0].bytes : Buffer.concat(this.regions.map(x=>x.bytes));
+            if (rects.length && !cr.pixels(this.asset,rects,bytes)) throw Error('IDV7 frame rejected');
+        }
         const uniform = (k, v) => {
-            if (this.sent[k] && v.every((x,i)=>this.sent[k][i]===x)) return;
-            cr.uniform(r,k,v);
+            if (this.sent[k] && v.length===this.sent[k].length && v.every((x,i)=>this.sent[k][i]===x)) return;
+            cr.uniform(r,k,v,v.length>4 ? {type:'vec4'} : undefined);
             this.sent[k] = v;
         };
+        if (this.widgets) {
+            this.widgets.bindRoad(this,this.widgets.values.u_page[0]===2);
+            this.widgets.send(uniform);
+        }
         const box = this.box;
         const [x,y,w,h] = this.mapWindow || [box.x,box.y,0,0];
         uniform('u_map',[(x-box.x)/box.w,(y-box.y)/box.h,(x+w-box.x)/box.w,(y+h-box.y)/box.h]);
@@ -216,4 +341,4 @@ class Scene {
         return panel;
     }
 }
-module.exports = { Scene, text, box:defaultBox, sub, put, clamp };
+module.exports = { Scene, text, box:defaultBox, sub, put, clamp, changedBounds };

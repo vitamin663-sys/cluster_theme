@@ -32,6 +32,7 @@ function image(bytes) {
     else {
         for (let i = 0; i < bytes.length; i += 8192)
             encoded += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+        /* global btoa */
         encoded = btoa(encoded);
     }
     return 'data:image/' + (png ? 'png' : 'jpeg') + ';base64,' + encoded;

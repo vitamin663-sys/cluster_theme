@@ -8,21 +8,29 @@ const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');
 const { test, run } = require('./harness');
-const { ROOT } = require('./helpers');
+const { ROOT, PYTHON } = require('./helpers');
 
-// Chrome with a software WebGL path (NSK_CHROME, else the usual Linux or macOS place) and Python with playwright + numpy
-const CHROME = process.env.NSK_CHROME || ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter((c) => fs.existsSync(c))[0] || '/usr/bin/google-chrome';
-const PY = process.env.NSK_PYTHON || 'python3';
+const chromePaths = process.platform === 'win32'
+    ? [path.join(ROOT, '..', 'chrome-win', 'headless_shell.exe')]
+    : ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
+const CHROME = process.env.NSK_CHROME || chromePaths.find((file) => fs.existsSync(file));
 let toolsOk = null;
 function haveTools() {
     if (toolsOk === null) {
-        try { cp.execFileSync(PY, ['-I', '-c', 'import playwright, numpy, PIL'], { stdio: 'ignore' }); toolsOk = fs.existsSync(CHROME); } catch (e) { toolsOk = false; }
+        try {
+            cp.execFileSync(PYTHON, ['-I', '-c', 'import playwright, numpy, PIL'], { stdio: 'ignore' });
+            toolsOk = Boolean(CHROME && fs.existsSync(CHROME));
+        } catch (e) { toolsOk = false; }
     }
     return toolsOk;
 }
 function check(args) {
     try {
-        const out = cp.execFileSync(PY, ['-I', path.join(ROOT, 'tools/zone_check.py')].concat(args), { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
+        const out = cp.execFileSync(PYTHON, ['-I', path.join(ROOT, 'tools/zone_check.py')].concat(args), {
+            cwd: ROOT, env: Object.assign({}, process.env, { NSK_CHROME: CHROME }),
+            encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26
+        });
+        console.log(out.split('\n').find((line) => line.startsWith('zone check:')));
         return out.split('\n').filter((l) => !/^console:/.test(l)).join('\n');
     } catch (e) {
         throw new Error('zone check failed:\n' + String(e.stdout || '').split('\n').filter((l) => !/^console:/.test(l)).join('\n') + String(e.stderr || '').slice(0, 800));

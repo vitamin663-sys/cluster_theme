@@ -1,6 +1,10 @@
 # Cluster Theme
 
-**Status: 0.30.0, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+**Status: 0.30.1, bench only.** This fork combines [Neskuchno](https://github.com/sargsyanvlad/neskuchno) and [M Track Custom 0.6.4](https://github.com/vitamin663-sys/BMW-Apps) by vitamin663-sys, based on markwwd's M Track. See licenses/mtrack and the app NOTICE.
+
+## ID8 M · 0.30.1
+
+The live renderer reuses v34 artwork and sends changing values for the speed and RPM gauges. RPM smoothing applies to the gauge while shift lights follow the current reading. Sport, G-meter and driving assistance update only the changing parts of the display. Frame rate and map startup still need verification in the car.
 
 ## Shared vehicle data · 0.30.0
 

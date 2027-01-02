@@ -30,7 +30,7 @@ test('the kit build (build.py) accepts app.json and produces the package, in a t
     fs.mkdirSync(path.join(tmp, 'oap-sdk'));
     fs.writeFileSync(path.join(tmp, 'oap-sdk', 'index.js'), "'use strict';\n// stands in for BMW's oap-sdk in this TEMPORARY copy only. Never ship.\nthrow new Error('BENCH_STUB oap-sdk');\n");
     fs.writeFileSync(path.join(tmp, 'oap-sdk', 'package.json'), '{"name":"oap-sdk","version":"0.0.0-bench-stub","main":"index.js"}\n');
-    const out = cp.execFileSync('python3', ['-I', path.join(tmp, 'kit/tools/build.py'), 'cluster_theme'], { cwd: tmp, encoding: 'utf8' });
+    const out = cp.execFileSync(H.PYTHON, ['-I', path.join(tmp, 'kit/tools/build.py'), 'cluster_theme'], { cwd: tmp, encoding: 'utf8' });
     const v = H.APP.version;
     assert.ok(out.indexOf('cluster_theme ' + v + ':') >= 0, out);
     stage = path.join(tmp, 'dist', 'cluster_theme');
@@ -570,7 +570,7 @@ test('ID8 M: panel bounds, parked gauge tips, BC redraw and tyre layers', () => 
     }
     scene.update(stopped);
     scene.page='tyres';
-    scene.update({...stopped,speed:150,rpm:4000,rpmMax:7000});
+    scene.update(Object.assign({}, stopped, {speed:150,rpm:4000,rpmMax:7000}));
     whiteTip(190,220);
     whiteTip(1440,274);
     const cv=scene.preview();
@@ -588,7 +588,7 @@ test('ID8 M: panel bounds, parked gauge tips, BC redraw and tyre layers', () => 
     const follow=(blocks,distance)=>{
         const assisted=lib('cluster_lead').assisted({speed:100,lead:distance?{distance}:null,
             accSymbol:true,gapBars:blocks,cruise:{state:'on',speed:100}});
-        const input={...stopped,speed:100,assisted};
+        const input=Object.assign({}, stopped, {speed:100,assisted});
         scene.update(input);
         return Buffer.from(scene.art.d);
     };
@@ -644,6 +644,179 @@ test('ID8 M: BC changes immediately, decodes pages on demand and reuses the comm
     assert.ok(scene.regions.some(r=>r.rect.w===1330),'road replaces common background');
 });
 
+test('ID8 M: full and partial frames reproduce all panel pixels below 8 MiB of service memory', () => {
+    const lib = n => require(path.join(stage,'source/javascript',n));
+    const theme = lib('idv_catalog').findTheme('id8-m');
+    const scene = new (lib('idv7').Scene)(theme,{get:()=>undefined});
+    const cr = new (lib('mt_render_client').ClusterRender)('test');
+    const frames = [];
+    cr.sock = { write:msg=>{ frames.push(msg); return true; } };
+    cr.ready = true;
+    const image = Buffer.alloc(1920*720*3);
+    const expected = Buffer.alloc(image.length);
+    const input = {speed:80,rpm:2500,torque:110,gear:3,boost:0.4,range:400.1,
+        clock:new Date(2026,1,10,8,47,12),brakes:{showAutoHold:false}};
+    scene.update(input);
+    scene.mount(cr);
+    const asset = cr.layers.get(scene.asset);
+    assert.ok(asset.image.length*2 < 8*1024*1024);
+    assert.strictEqual(asset.iw*4,1920*3);
+    function verify() {
+        assert.strictEqual(frames.length,1);
+        const msg=frames.pop(), count=msg.readUInt16LE(17);
+        let pos=19+8*count;
+        if (!count) msg.copy(image,0,pos);
+        for (let j=0;j<count;j++) {
+            const off=19+8*j;
+            const x=msg.readUInt16LE(off), y=msg.readUInt16LE(off+2);
+            const w=msg.readUInt16LE(off+4), h=msg.readUInt16LE(off+6);
+            for (let row=0;row<h;row++) {
+                msg.copy(image,((y+row)*asset.iw+x)*4,pos,pos+w*4);
+                pos+=w*4;
+            }
+        }
+        const d=scene.art.d;
+        for (let i=0,k=0;i<d.length;i+=4) {
+            for (let c=0;c<3;c++) expected[k++]=Math.round(d[i+c]*d[i+3]/255);
+        }
+        assert.ok(image.equals(expected),scene.page+' stale or misplaced pixels');
+        return msg.length;
+    }
+    verify();
+    input.range=400.2;
+    input.clock.setSeconds(13);
+    input.brakes.pressure=12;
+    scene.update(input);
+    scene.send(true,1,false);
+    assert.strictEqual(frames.length,0,'unchanged displayed readings should not send a frame');
+    scene.page='media';
+    scene.update(input,true);
+    scene.send(true,1,false);
+    assert.strictEqual(frames.length,0,'backpressure must not queue intermediate BC frames');
+    for (const page of ['tyres','sport','map','assisted','default']) {
+        scene.page=page;
+        scene.update(input);
+        scene.send(true,1,false);
+        assert.ok(verify()<3000000,'overlapping layout patches sent twice');
+        if (page==='sport') {
+            input.torque++;
+            scene.update(input);
+            scene.send(true,1,false);
+            assert.ok(verify()<100000,'live readings must not send the entire widget');
+        }
+    }
+});
+
+test('ID8 M: live gauges and BC widgets send values, preserve service headroom and recover from a blocked socket', () => {
+    const lib = n => require(path.join(stage,'source/javascript',n));
+    const theme = lib('idv_catalog').findTheme('id8-m');
+    const scene = new (lib('idv7').Scene)(theme,{get:()=>undefined},true);
+    const cr = new (lib('mt_render_client').ClusterRender)('test');
+    const frames=[],commands=[];
+    cr.sock={write:b=>{
+        if(b[4]===70)frames.push(b);
+        else commands.push(JSON.parse(b.slice(5).toString()));
+        return true;
+    }};
+    cr.ready=cr.connected=true;
+    const input={speed:80,rpm:1600,stage:'D',gear:3,torque:115,boost:.3,oil:95,fuel:44};
+    function update(changes,blocked){
+        Object.assign(input,changes);
+        scene.update(input,blocked);
+        scene.send(true,1,false);
+    }
+    function select(page){
+        scene.page=page;
+        update({});
+        frames.length=commands.length=0;
+    }
+    scene.update(input);
+    scene.mount(cr);
+    scene.send(true,1,false);
+    const tex=cr.layers.get(scene.asset);
+    assert.ok(tex.image.length*2<8*1024*1024,'leave space for the map source');
+    assert.ok(scene.fs.indexOf('u_motion')>=0);
+    assert.strictEqual(frames.length,1,'single initial artwork');
+    // Reconstruct every patch from the real client on an independent texture.
+    const replica=Buffer.from(frames[0].slice(19));
+    function replay(){
+        for(const frame of frames) {
+            if(frame.readUInt32LE(5)!==scene.asset)continue;
+            const count=frame.readUInt16LE(17);
+            let at=19+8*count;
+            assert.ok(count,'a BC change should not send the entire texture');
+            for(let r=0;r<count;r++) {
+                const i=19+8*r;
+                const x=frame.readUInt16LE(i),y=frame.readUInt16LE(i+2);
+                const w=frame.readUInt16LE(i+4),h=frame.readUInt16LE(i+6);
+                for(let k=0;k<h;k++){
+                    frame.copy(replica,((y+k)*tex.iw+x)*4,at,at+w*4);
+                    at+=w*4;
+                }
+            }
+            assert.strictEqual(at,frame.length);
+        }
+        assert.ok(replica.equals(tex.image),'sprite data overwritten by panel patch');
+    }
+    const originalTail=Buffer.from(replica.slice(672*tex.iw*4));
+    frames.length=commands.length=0;
+    function valuesOnly(delta,uniform) {
+        frames.length=commands.length=0;
+        update(delta);
+        assert.strictEqual(frames.length,0,scene.page+' sent pixels on telemetry');
+        assert.ok(commands.some(m=>m.name===uniform),scene.page+' missing '+uniform);
+        assert.ok(commands.every(m=>m.op==='uniform' && m.v.split(' ').every(n=>Number.isFinite(Number(n)))));
+    }
+    valuesOnly({speed:81},'u_motion');
+    valuesOnly({rpm:1880},'u_right');
+    valuesOnly({oil:102},'u_oil');
+    valuesOnly({gear:4},'u_gear');
+    update({});
+    const smooth=scene.widgets;
+    assert.strictEqual(smooth.rpm({rpm:2200},0),2200);
+    const mid=smooth.rpm({rpm:3800},33);
+    assert.ok(mid>2200 && mid<3800);
+    assert.strictEqual(smooth.rpm({rpm:null},66),null);
+    assert.strictEqual(smooth.rpm({rpm:700},99),700);
+    assert.strictEqual(smooth.rpm({rpm:3200},990),3200);
+    for(const page of theme.pages){
+        scene.page=page;
+        update({});
+        replay();
+        assert.ok(originalTail.equals(replica.slice(672*tex.iw*4)));
+        frames.length=0;
+    }
+    select('sport');
+    valuesOnly({rpm:3790,torque:372,boost:1.12},'u_digits');
+    select('gmeter');
+    valuesOnly({gMeter:{scale:1,x:.11,y:-.24,peaks:[.12,.24,.15,.3],radii:Array(32).fill(.38)}},'u_dot');
+    select('assisted');
+    assert.ok(scene.widgets.road);
+    valuesOnly({assisted:{blocks:2,target:true,displayGap:1.6}},'u_car');
+    const road=scene.widgets.road;
+    select('map');
+    assert.ok(!cr.layers.has(road),'release AV sprites before hosting the map');
+    assert.strictEqual(scene.widgets.road,null);
+    select('temps');
+    valuesOnly({oil:127},'u_temp');
+    select('tyres');
+    valuesOnly({tyres:{FL:2.3}},'u_digits');
+    select('trip');
+    valuesOnly({driveTrip:{fill:.62}},'u_trip');
+    select('media');
+    update({media:{duration:100,position:12.1}});
+    valuesOnly({media:{duration:100,position:12.7}},'u_line');
+    select('default');
+    scene.page='sport';
+    update({speed:120},true);
+    assert.strictEqual(frames.length,0);
+    scene.page='gmeter';
+    update({speed:126},false);
+    assert.strictEqual(scene.sent.u_page[0],3);
+    assert.strictEqual(scene.sent.u_motion[0],6);
+    assert.strictEqual(frames.length,1);
+});
+
 test('ID8 M: independent mode, ten BC pages, direct inputs, bounds and missing-signal handling', () => {
     const lib = n => require(path.join(stage,'source/javascript',n));
     const adapter = lib('idv_catalog').findTheme('id8-m');
@@ -660,7 +833,7 @@ test('ID8 M: independent mode, ten BC pages, direct inputs, bounds and missing-s
         tyres:{FL:2.2,FR:2.3},tyreTemps:{FL:36,FR:38},pUnit:'bar',tUnit:'F',modeKey:'sportplus',torque:398,boost:1.2,
         driveTrip:{totalKm:30102,tripKm:14.8,unit:'km/L',average:9.2,fill:.31}};
     input.assisted=lib('cluster_lead').assisted({speed:100,lead:{distance:22},accSymbol:true,gapBars:3,cruise:{state:'on',speed:120}});
-    scene.update({...input,trackData:{peaks:[330,510,2]}});
+    scene.update(Object.assign({}, input, {trackData:{peaks:[330,510,2]}}));
     assert.deepStrictEqual(scene.peaks,[510,330,29.0076]);
     scene.update({trackData:{peaks:[0,0,0]}});
     assert.deepStrictEqual(scene.peaks,[0,0,0]);
@@ -673,7 +846,6 @@ test('ID8 M: independent mode, ten BC pages, direct inputs, bounds and missing-s
         for(const region of scene.regions) {
             const {x,y,w,h}=region.rect;
             assert.ok(x>=0 && y>=0 && x+w<=1920 && y+h<=720);
-            assert.strictEqual(region.bytes.length,w*h*4);
         }
         const cv=scene.preview();
         const start=(265*cv.w+1001)*4;
