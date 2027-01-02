@@ -1,3 +1,7 @@
+Jan 2 2027 (0.30.7, mode changes, bench only)
+
+Classic, ID8 M and Chicane follow each other on one connection. Between ID8 M and M Track the old scene is dropped only after the pictures of the new one have left the app, so a background alone no longer stays. Into M Track the ID8 M picture stays, frozen, until M Track shows, at most 1.5 seconds, and goes at once when M Track may not show. With M Track on a drive mode the car is checked while BMW's own cluster is chosen, so the one second show hold is not repeated. The log gets two `IDV enter` lines to tell preparing an ID8 M picture from sending it. The reported app exit under rapid changes was not reproduced. Nothing here has run on the car.
+
 Jan 2 2027 (0.30.6, ID8 M, bench only)
 
 BC transitions use the existing panel texture. Move the dial faces and their readings together for 300 ms when opening or closing the centre. Fade BC contents out and in over 200 ms per side. Hold at 40 percent while writes are blocked. The map follows the aperture opacity. The ID8 M BC motion switch takes effect on the next Show. The animation is driven by the app clock and socket drain. Car display timing and shader load need parked verification.

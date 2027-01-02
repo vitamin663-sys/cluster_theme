@@ -24,6 +24,7 @@ try { Targets = require('./mt_probe_targets'); if (!Array.isArray(Targets)) Targ
 
 const num = (v) => typeof v === 'number' && isFinite(v);
 const T = C.TIMING;
+const HANDOVER_MS = 1500;        // the most the scene before this one stays, frozen
 
 /** How often something happened over the last 5 s. */
 const RATE_MS = 5000;
@@ -567,6 +568,7 @@ class TrackScene extends EventEmitter {
             this.sup.decide({ enabled: false }, this.now());
             if (this.out) this.out.stop();
             this.out = null;
+            this.handover = null;        // its layers went with the connection
             this.shownAt = null;
             return;
         }
@@ -586,11 +588,9 @@ class TrackScene extends EventEmitter {
             try {
                 if (previous.release) previous.release();
                 this._openOutput(previous.cr);
+                // the old picture stays until this theme is on screen (_handOver)
+                this.handover = { ref: previous.ref, asset: previous.asset, until: now + HANDOVER_MS };
                 this._tick();
-                if (this.out) {
-                    previous.cr.drop(previous.ref);
-                    previous.cr.drop(previous.asset);
-                }
             } finally {
                 if (sock && sock.cork) sock.uncork();
             }
@@ -625,7 +625,7 @@ class TrackScene extends EventEmitter {
         this._frost(now);
         // the connection: closed for off / kill / error trip, else kept (hidden layers stay loaded)
         if (d.close) {
-            if (this.out) { this.out.stop(); this.out = null; this.log.info('renderer connection closed: ' + d.reason); }
+            if (this.out) { this.out.stop(); this.out = null; this.handover = null; this.log.info('renderer connection closed: ' + d.reason); }
         } else if (!this.out) {
             this._openOutput();
         }
@@ -653,9 +653,22 @@ class TrackScene extends EventEmitter {
         const test = this.test && d.show;
         if (test) this.out.testPattern(true);
         else if (this.out.test) this.out.testPattern(false);
-        this.out.setShown(d.show && !this.test);
+        // never visible before its own pictures have gone, while another picture is still up
+        const late = !!this.handover && now >= this.handover.until;
+        this.out.setShown(d.show && !this.test && !(this.handover && !late && this.out.pending && this.out.pending()));
+        if (this.handover) this._handOver(d, late);
         const paused = this.wdPauseUntil && now < this.wdPauseUntil && this.wdPauseUntil - now <= 4000;
         if (d.show && !paused && this.get('watchdog') !== false && now - this.lastArm >= T.watchdogArmMs) { this.out.watchdog(true); this.lastArm = now; this._count(1, now); }
+    }
+
+    // The scene before this one is dropped in the same write that shows this one. It goes at once when this theme
+    // may not show (an old picture must not stay with old values), and after HANDOVER_MS in any case.
+    _handOver(d, late) {
+        const waiting = d.show || d.reason === 'hold' || d.reason === 'starting';
+        if (waiting && !late && !(d.show && (this.out.shown || this.test))) return;
+        const cr = this.out.cr;
+        if (cr) { cr.drop(this.handover.ref); cr.drop(this.handover.asset); }
+        this.handover = null;
     }
 
     /** A frame between two ticks: the rev pointers alone, and only while the theme shows. Left out when the service is behind. */

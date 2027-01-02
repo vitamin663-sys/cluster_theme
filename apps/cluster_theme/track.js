@@ -4,6 +4,7 @@ const { VehicleData } = require('./cluster_vehicle');
 const { KEY, LABEL } = require('./mt_modes');
 const catalog = require('./idv_catalog');
 const { driveMode } = require('./mt_decode');
+const { pending } = require('./mt_handover');
 
 // One owner for Show, Hide, auto-start, vehicle readiness and panel teardown.
 // Both signal decoders can stay warm. Only the selected renderer gets a socket.
@@ -55,7 +56,7 @@ class Cluster extends NskEngine {
             panel.panelActive = false;
             panel.nativeNotice = () => this._nativeNotice();
             panel.readBrakes = () => this.sig.brakeIndicators();
-            panel.warmWanted = () => this.state === 'on' && (this.owner === 'classic' || this.idv) &&
+            panel.warmWanted = () => this.state === 'on' && (this.owner === 'classic' || this.owner === 'factory' || this.idv) &&
                 this.settings.get('clusterFamily') === 'auto' && !this.vs.hold() && !this.vs.drop();
         }
         return this.trackScene;
@@ -131,19 +132,29 @@ class Cluster extends NskEngine {
         if (next === 'mtrack' && (this.idv || this.owner === 'classic') && this.state === 'on' &&
             this.track.warmWanted() && !this.track.warmReady(this.track.now())) {
             if (!this.pendingTrack) this.pendingTrack = this.now() + 1500;
+            this.pendingLook = null;
             if (this.now() < this.pendingTrack) return;
         }
         this.pendingTrack = null;
+        // A socket still draining would hold the next scene's pictures back
+        // while the old scene goes. Keep drawing it; the newest choice wins.
+        if (next !== this.targetLook && this._sameSocket(next) && this.cr.blocked) {
+            if (!this.pendingLook) this.pendingLook = this.now() + 1500;
+            if (this.now() < this.pendingLook) return;
+        }
+        this.pendingLook = null;
         if (next === this.targetLook) {
             if (this.idv) this.idv.refresh(false);
             return;
         }
+        const same = this._sameSocket(next) && !this.cr.blocked;
         this.targetLook = next;
         try {
             this.model.configure(this._modelCfg());
             if (this.state !== 'on' && this.state !== 'connecting') return;
             if (this.owner === this.familyOfLook()) return;
-            const stable = (this.owner === 'classic' || this.idv) && this.state === 'on' && this.trackScene ? this.trackScene.stableAt : null;
+            const stable = (this.owner === 'classic' || this.owner === 'factory' || this.idv) && this.state === 'on' && this.trackScene ? this.trackScene.stableAt : null;
+            this._dropLeftover();
             // Retain one visible layer until M Track submits its first frame.
             // M Track needs 63 of the 64 available layers on this connection.
             let previous = null;
@@ -151,6 +162,13 @@ class Cluster extends NskEngine {
                 this.track.out && this.track.decision.show && !this.vs.hold() && !this.vs.drop()) {
                 previous = this.track.out.detachPanel();
                 this.transfer = previous;
+                // One IDV picture fits beside the whole of M Track (64 layers): M Track stays on screen, complete,
+                // until that picture has gone, then all of it goes in one write. Nothing of it is left behind.
+                if (previous && catalog.findTheme(next)) {
+                    previous.release = () => {};
+                    previous.finish = previous.dropAll;
+                    previous.whenSent = true;
+                }
             }
             if (next === 'mtrack' && (this.idv || this.owner === 'classic') && this.cr && this.cr.ready && this.cr.texts &&
                 this.state === 'on' && !this._givingWay() && !this.vs.hold() && !this.vs.drop()) {
@@ -166,9 +184,11 @@ class Cluster extends NskEngine {
                         this.refs.filter(r => r !== previous.ref), this.assetRefs.atlas);
                     previous.release = () => drops.forEach(r => { if (r) previous.cr.drop(r); });
                 }
-                this.cr.removeAllListeners();
-                delete this.cr._event; // restore the client's own event handler
-                this.cr = null;
+                this._letGo();
+                this.transfer = previous;
+            } else if (same) {
+                previous = this._keepScene();
+                this._letGo();
                 this.transfer = previous;
             }
             this._teardown('off', 'Changing look', previous);
@@ -183,9 +203,50 @@ class Cluster extends NskEngine {
         } catch (e) { this.failSafe('look change: ' + e.message); }
     }
 
-    familyOfLook() {
-        if (catalog.findTheme(this.targetLook)) return this.targetLook;
-        return this.targetLook === 'mtrack' || this.targetLook === 'factory' ? this.targetLook : 'classic';
+    familyOfLook(look) {
+        const id = look === undefined ? this.targetLook : look;
+        if (catalog.findTheme(id)) return id;
+        return id === 'mtrack' || id === 'factory' ? id : 'classic';
+    }
+
+    // Classic and IDV scenes can follow each other on one healthy connection.
+    // M Track has its own hand-over and BMW's own cluster needs a full release.
+    _sameSocket(next) {
+        const to = this.familyOfLook(next);
+        return to !== this.owner && to !== 'mtrack' && to !== 'factory' &&
+            (this.owner === 'classic' || !!this.idv) && this.state === 'on' &&
+            !!this.cr && this.cr.ready && !!this.cr.hello &&
+            !this._givingWay() && !this.vs.hold() && !this.vs.drop();
+    }
+
+    // What the next scene frees before it is made (release) and after it is
+    // visible (finish). One layer stays up between the two where there is room.
+    _keepScene() {
+        const cr = this.cr, scene = this.idv;
+        const drop = refs => refs.forEach(r => { if (r) cr.drop(r); });
+        if (this.map.state !== 'off') {
+            if (scene && scene.widgets) scene.closeMap();
+            cr.unhost('map');
+        }
+        if (scene) {
+            const own = [scene.ref, scene.asset];
+            // Two full IDV pictures exceed the service's 16 MiB for all apps,
+            // so the old one goes first, in the same write as the new one.
+            const both = this.familyOfLook() !== 'classic';
+            return { cr, release: () => { if (both) drop(own); }, finish: () => { if (!both) drop(own); } };
+        }
+        const bg = this.refs[this.layers.findIndex(l => l.name === 'bg')];
+        // Text before its fonts, effects before the assets they sample.
+        const first = this.texts.map(t => t.ref).concat(this.fontRef, this.fontRefM,
+            this.refs.filter(r => r !== bg), this.assetRefs.atlas);
+        const last = [bg, this.assetRefs.grain];
+        return { cr, release: () => drop(first), finish: () => drop(last) };
+    }
+
+    _letGo() {
+        this.cr.removeAllListeners();
+        delete this.cr._event; // restore the client's own event handler
+        this.cr = null;
     }
 
     _openPanel() {
@@ -201,7 +262,12 @@ class Cluster extends NskEngine {
             try {
                 old.release();
                 const result = super._openPanel(old.cr);
-                if (result.ok) this._finishTrackSwap();
+                if (result.ok) {
+                    if (old.whenSent && pending(old.cr)) {
+                        this.leftover = old;
+                        this.transfer = null;
+                    } else this._finishTrackSwap();
+                }
                 return result;
             } finally {
                 if (sock && sock.cork) sock.uncork();
@@ -217,12 +283,25 @@ class Cluster extends NskEngine {
                 this._startTrackFrames();
             }
             this.liveHandoff = false;
+            // BMW's own picture draws nothing. With M Track on a drive mode, keep checking the car so that
+            // its show hold is already over when that mode is chosen.
+            if (this.owner === 'factory' && this.trackAssigned) {
+                this.sig.showing().catch(e => this.log.warn('signals: ' + e));
+                this.timer = this._every(() => this._tick(), 100);
+            }
             this._autoOn();
             return { ok: true, msg: this.reason };
         } catch (e) {
             this.failSafe('M Track: ' + e.message);
             return { ok: false, msg: this.reason };
         }
+    }
+
+    // M Track's layers, kept while the next picture was still waiting for the socket.
+    _dropLeftover() {
+        if (!this.leftover) return;
+        this.leftover.finish();
+        this.leftover = null;
     }
 
     _finishTrackSwap() {
@@ -241,13 +320,18 @@ class Cluster extends NskEngine {
     _build(cr) {
         const theme = catalog.findTheme(this.owner);
         if (!theme) return super._build(cr);
+        const t0 = this.now();
         this.deadman = { ok: true, armed: false };
         this.textOn = this.infoOn = false;
         this.sig.showing().catch(e => this.log.warn('IDV7 signals: ' + e));
         this._stepMessages(true);
         const scene = this.idv = new (require('./idv7').Scene)(theme, this.settings, true);
         scene.update(this._idvInput());
+        const t1 = this.now();
         scene.mount(cr);
+        // Which part of entering takes the time: preparing here, or the service reading it (the second line).
+        this.log.info('IDV enter ' + theme.id + ': scene=' + Math.round(t1 - t0) + 'ms picture=' + Math.round(this.now() - t1) + 'ms');
+        this.entering = { at: t1, id: theme.id };
         this.refs = [scene.ref];
         this.layers = [{name: theme.id}];
         this.assetRefs = { art: scene.asset };
@@ -346,6 +430,11 @@ class Cluster extends NskEngine {
     }
 
     _tick() {
+        if (this.leftover && !pending(this.leftover.cr)) this._dropLeftover();
+        if (this.owner === 'factory') {
+            if (this.state === 'on' && this.trackAssigned && this.track.warmWanted()) this.track.observe(this.now());
+            return;
+        }
         // Observe drive readiness on the existing cluster timer; never run
         // a hidden panel or establish another connection to prepare a switch.
         if (this.owner === 'mtrack') {
@@ -365,11 +454,15 @@ class Cluster extends NskEngine {
 
         if (!this.idv) {
             super._tick();
-            if (this.pendingTrack && this.state === 'on') this.routeLook();
+            if ((this.pendingTrack || this.pendingLook) && this.state === 'on') this.routeLook();
             return;
         }
         if (this.state !== 'on' || !this.cr) return;
         try {
+            if (this.entering && !this.cr.blocked && !pending(this.cr)) {
+                this.log.info('IDV enter ' + this.entering.id + ': sent to the service after ' + Math.round(this.now() - this.entering.at) + 'ms');
+                this.entering = null;
+            }
             if (this.vs.drop()) return this.failSafe('Vehicle switching off');
             this._stepMessages(false);
             const input = this._idvInput();
@@ -383,7 +476,7 @@ class Cluster extends NskEngine {
                     ' build+write=' + (this.last-started) + 'ms blocked=' + this.cr.blocked);
             }
             this.frames++;
-            if (this.pendingTrack) this.routeLook();
+            if (this.pendingTrack || this.pendingLook) this.routeLook();
         } catch (err) { this.failSafe('IDV7: ' + err.message); }
     }
 
@@ -392,7 +485,8 @@ class Cluster extends NskEngine {
             this.transfer.cr.close();
             this.transfer = null;
         }
-        this.pendingTrack = null;
+        this.pendingTrack = this.pendingLook = null;
+        this.leftover = this.entering = null;   // the layers go with the connection
         this.idv = null;
         this.owner = null;
         this.liveHandoff = false;
