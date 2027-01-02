@@ -331,7 +331,7 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
         assert.strictEqual(eng.track.pages.current(), 'trip');
         mode(4);
         hu.settings.set('modeComfort', 'g12-chicane');
-        await H.waitFor(() => eng.idv && eng.state === 'on' && mock.liveLayers().length === 1, 4000, 'Chicane on cluster');
+        await H.waitFor(() => eng.idv && eng.state === 'on' && String(mock.liveLayers()) === String(eng.idv.ref), 4000, 'Chicane on cluster');
         assert.strictEqual(eng.owner, 'g12-chicane');
         notice(927);
         await H.waitFor(() => (mock.layers.get(eng.idv.ref).uniforms.u_light || [])[2] === 1, 2000, 'Chicane native overlay');
@@ -354,7 +354,7 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
         } finally { clearInterval(frames); }
         assert.strictEqual(eng.idv.page, 'trip');
         hu.settings.set('modeComfort','id8-m');
-        await H.waitFor(()=>eng.owner==='id8-m' && eng.idv && eng.state==='on' && mock.liveLayers().length===1,4000,'ID8 M on panel');
+        await H.waitFor(()=>eng.owner==='id8-m' && eng.idv && eng.state==='on' && String(mock.liveLayers())===String(eng.idv.ref),4000,'ID8 M on panel');
         assert.strictEqual(eng.idv.page,'default');
         checkSingleReceiver();
         sig(I.CDS,'statusEngineTemperature',{temperatureEngineDrive:138,temperatureEngineOilDrive:152});
@@ -406,7 +406,7 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
         eng._bcPress(90,'test');
         assert.strictEqual(eng.idv.page,'gmeter');
         hu.settings.set('modeComfort','g12-chicane');
-        await H.waitFor(()=>eng.owner==='g12-chicane' && eng.idv && eng.state==='on',4000,'back to Chicane');
+        await H.waitFor(()=>eng.owner==='g12-chicane' && eng.idv && eng.state==='on' && String(mock.liveLayers())===String(eng.idv.ref),4000,'back to Chicane');
         checkSingleReceiver();
         const chicane=eng._idvInput();
         assert.strictEqual(chicane.odoKm,123456);
@@ -554,6 +554,207 @@ test('M Track Custom shares the controller and starts hidden with its own page',
         assert.ok(frame, log.lines.join(' | '));
         assert.ok(!log.has(/^E /), log.lines.join(' | '));
     } finally { eng.stop(false); }
+});
+
+test('classic, ID8 M and Chicane follow each other on one connection, whatever the socket and the driver do', async () => {
+    const mock = new MockCluster({ path: H.sockPath() });
+    await mock.start();
+    process.env.NSK_BENCH = '1';
+    process.env.NSK_BENCH_SOCKET = mock.path;
+    const { headUnit } = require(path.join(H.ROOT, 'kit/tools/hu-stub.js'));
+    const log = H.makeLog(), sets = { clusterFamily: 'auto', modeFallback: 'ID8', modeComfort: 'ID8', modeSport: 'id8-m', modeEcoPro: 'g12-chicane' };
+    const hu = headUnit(stage, { live: true, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-data-')), log, sets, image: () => Promise.resolve() });
+    delete require.cache[require.resolve(path.join(stage, 'source/javascript/app.js'))];
+    Object.keys(sets).forEach((k) => hu.settings.set(k, sets[k]));
+    hu.start();
+    await H.waitFor(() => hu.ctx.background, 4000, 'the background engine');
+    const eng = hu.ctx.background, VC = 'de.bmw.infrastructure.VehicleCondition';
+    await H.waitFor(() => (hu.subs[VC] || []).length, 3000, 'subscriptions');
+    const feed = () => {
+        hu.feed('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', { speedVehicleCentreOfGravity: 0 });
+        hu.feed('de.bmw.infotainment.vehicle.CDS', 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: 3200 });
+    };
+    const mode = (m) => hu.feed('de.bmw.infotainment.drivingexcitement.FES', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: m });
+    hu.feed(VC, 'VehicleCondition', { statusConditionVehicle: 'FAHREN' });
+    feed();
+    const keep = setInterval(feed, 80);
+    // what the driver sees after every message: the count of opaque layers
+    let bare = 0, most = 0;
+    const json = mock._json.bind(mock);
+    mock._json = (conn, m) => {
+        json(conn, m);
+        const up = mock.liveLayers().map((r) => mock.layers.get(r));
+        if (!up.some((l) => l.opts.visible !== false && l.uniforms.u_a && l.uniforms.u_a[0] === 1)) bare++;
+        let px = 0;
+        mock.assets.forEach((a) => { px += a.opts.w * a.opts.h * (a.opts.format === 'r8' ? 1 : 4) * 2; });
+        most = Math.max(most, px);
+    };
+    try {
+        mode(4);
+        eng.setPower(true);
+        await H.waitFor(() => eng.state === 'on', 4000, 'classic');
+        const full = eng.refs.length + eng.texts.length, client = eng.cr;
+        const idle = () => H.waitFor(() => !eng.cr.blocked && mock.liveLayers().length === (eng.idv ? 1 : full) && mock.assets.size === (eng.idv ? 1 : 4), 4000, 'the old scene gone');
+        await idle();
+        bare = 0;
+        for (const m of [1, 4, 1, 4]) {
+            mode(m);
+            await idle();
+            assert.strictEqual(eng.owner, m === 1 ? 'id8-m' : 'classic');
+            assert.ok(eng.cr === client && mock.conns.length === 1, 'the same connection');
+        }
+        assert.strictEqual(bare, 0, 'BMW\'s own cluster is never uncovered between classic and ID8 M');
+        // a socket that does not drain: the old scene keeps drawing, only the newest choice follows
+        mode(1);
+        await idle();
+        const scene = eng.idv;
+        client.blocked = true;
+        mode(4); mode(7); mode(4);
+        assert.ok(eng.idv === scene && eng.owner === 'id8-m', 'waits for the socket');
+        await H.sleep(100);
+        assert.ok(eng.idv === scene, 'still waiting');
+        client.blocked = false;
+        await H.waitFor(() => eng.owner === 'classic', 1000, 'the newest choice');
+        await idle();
+        assert.ok(eng.cr === client);
+        // back to the scene that shows while waiting: nothing is rebuilt
+        client.blocked = true;
+        const made = mock.opsOf('layer').length;
+        mode(1); mode(4);
+        client.blocked = false;
+        await H.sleep(100);
+        assert.strictEqual(mock.opsOf('layer').length, made);
+        // never two full pictures at once: 16 MiB for every app together, the phone's map (about 1.5 MiB) among them. The most is
+        // Chicane's picture (10.5) with the classic atlas and grain (2.1)
+        for (const m of [1, 7, 1, 7, 4]) { mode(m); await idle(); }
+        assert.ok(most < 13 * 1024 * 1024, 'pixel memory ' + most);
+        assert.ok(eng.cr === client && mock.conns.length === 1);
+        for (let i = 0; i < 30; i++) { mode([1, 4, 7][i % 3]); await H.sleep(15); }
+        mode(4);
+        await H.waitFor(() => eng.owner === 'classic', 3000, 'the last choice');
+        await idle();
+        // the car switching off, and Hide, in the middle of a change
+        client.blocked = true;
+        mode(1);
+        eng.setPower(false);
+        await H.sleep(100);
+        assert.ok(eng.state === 'off' && !eng.cr && !eng.transfer && !eng.pendingLook && mock.liveLayers().length === 0, 'Hide wins');
+        eng.setPower(true);
+        await H.waitFor(() => eng.state === 'on', 4000, 'Show again');
+        mode(4);
+        await H.waitFor(() => eng.owner === 'classic' && eng.state === 'on', 3000, 'classic again');
+        mode(1);
+        hu.feed(VC, 'VehicleCondition', { statusConditionVehicle: 'PARKEN_BN_NIO' });
+        await H.waitFor(() => !eng.cr && mock.liveLayers().length === 0, 2000, 'every layer gone with the car');
+        assert.ok(!eng.transfer);
+        const bad = log.lines.filter((l) => /^E |refused|FAIL-SAFE/.test(l) && !/switching off|not ready/.test(l));
+        assert.deepStrictEqual(bad, []);
+        assert.deepStrictEqual(mock.warnings, []);
+    } finally { clearInterval(keep); }
+    eng.stop();
+    await mock.stop();
+});
+
+test('BMW original, ID8 M and M Track: nothing of the old scene goes before the new one has arrived, and nothing of it stays', async () => {
+    const mock = new MockCluster({ path: H.sockPath() });
+    await mock.start();
+    process.env.NSK_BENCH = '1';
+    process.env.NSK_BENCH_SOCKET = mock.path;
+    const { headUnit } = require(path.join(H.ROOT, 'kit/tools/hu-stub.js'));
+    const log = H.makeLog(), sets = { clusterFamily: 'auto', modeFallback: 'factory', modeComfort: 'factory', modeSport: 'mtrack', modeEcoPro: 'id8-m' };
+    const hu = headUnit(stage, { live: true, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'nsk-data-')), log, sets, image: () => Promise.resolve() });
+    delete require.cache[require.resolve(path.join(stage, 'source/javascript/app.js'))];
+    Object.keys(sets).forEach((k) => hu.settings.set(k, sets[k]));
+    hu.start();
+    await H.waitFor(() => hu.ctx.background, 4000, 'the background engine');
+    const eng = hu.ctx.background, VC = 'de.bmw.infrastructure.VehicleCondition';
+    await H.waitFor(() => (hu.subs[VC] || []).length, 3000, 'subscriptions');
+    let speed = true;
+    const feed = () => {
+        if (speed) hu.feed('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', { speedVehicleCentreOfGravity: 0 });
+        hu.feed('de.bmw.infotainment.vehicle.CDS', 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: 3200 });
+    };
+    const mode = (m) => hu.feed('de.bmw.infotainment.drivingexcitement.FES', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: m });
+    hu.feed(VC, 'VehicleCondition', { statusConditionVehicle: 'FAHREN' });
+    feed();
+    const keep = setInterval(feed, 80);
+    // at every drop of a layer of the scene before: are all pictures of the service's assets there?
+    let old = new Set(), early = 0, dropped = 0;
+    const json = mock._json.bind(mock);
+    mock._json = (conn, m) => {
+        if (m.op === 'drop' && old.has(m.ref) && mock.layers.has(m.ref)) {
+            dropped++;
+            mock.assets.forEach((a, ref) => { if (!old.has(ref) && !a.bytes) early++; });
+        }
+        json(conn, m);
+    };
+    const go = async (m, owner, live) => {
+        old = new Set(mock.liveLayers().concat(Array.from(mock.assets.keys())));
+        mode(m);
+        await H.waitFor(() => eng.owner === owner && !eng.leftover && !(eng.trackScene && eng.trackScene.handover) &&
+            mock.liveLayers().length === live && (owner !== 'mtrack' || eng.track.out.shown), 4000, owner);
+    };
+    try {
+        mode(4);
+        eng.setPower(true);
+        await H.waitFor(() => eng.state === 'on', 4000, 'BMW original');
+        assert.strictEqual(mock.conns.length, 0, 'BMW original draws nothing');
+        hu.feed('de.bmw.infotainment.checkcontrol.CheckControlMaster', 'basicList', []);   // the car's list, which M Track waits for
+        await H.sleep(1600);            // its checks of the car run meanwhile
+        const t = eng.now();
+        await go(1, 'mtrack', 63);
+        assert.ok(eng.now() - t < 800, 'no second show hold after BMW original: ' + (eng.now() - t) + ' ms');
+        for (let i = 0; i < 2; i++) {
+            await go(7, 'id8-m', 1);
+            assert.strictEqual(mock.assets.size, 1, 'no picture of M Track stays');
+            assert.strictEqual(mock.fonts.size, 0);
+            await go(1, 'mtrack', 63);
+            assert.ok(!mock.assets.size || Array.from(mock.assets.values()).every((a) => a.opts.w !== 1308), 'no ID8 M picture stays');
+        }
+        assert.ok(dropped >= 4, String(dropped));
+        assert.strictEqual(early, 0, 'the old scene went before the new pictures had arrived');
+        // a socket that is full: the pictures wait in the app, and so does every drop, in both directions
+        let client = eng.track.out.cr;
+        client._pump = () => {};
+        mode(7);
+        await H.sleep(150);
+        assert.ok(eng.owner === 'id8-m' && eng.leftover && mock.liveLayers().length === 64, 'M Track stays whole');
+        delete client._pump; client._pump();
+        await H.waitFor(() => !eng.leftover && mock.liveLayers().length === 1 && mock.assets.size === 1, 2000, 'then all of it goes');
+        await H.sleep(1200);            // M Track's checks of the car
+        client = eng.cr;
+        client._pump = () => {};
+        mode(1);
+        await H.sleep(150);
+        assert.ok(eng.owner === 'mtrack' && eng.track.handover && !eng.track.out.shown && mock.liveLayers().length === 64, 'ID8 M stays');
+        delete client._pump; client._pump();
+        await H.waitFor(() => !eng.track.handover && eng.track.out.shown && mock.liveLayers().length === 63, 2000, 'then the change');
+        await go(7, 'id8-m', 1);
+        // M Track may not show (no speed): the old picture does not stay frozen in its place
+        speed = false;
+        await H.sleep(1800);
+        const t1 = eng.now();
+        mode(1);
+        await H.waitFor(() => eng.owner === 'mtrack' && !eng.track.handover && mock.liveLayers().length === 63, 4000, 'dropped without showing');
+        assert.ok(eng.now() - t1 < 2500 && !eng.track.out.shown);
+        speed = true;
+        await H.waitFor(() => eng.track.out.shown, 4000, 'shown with speed');
+        // Hide and the car switching off in the middle of a change
+        await go(7, 'id8-m', 1);
+        mode(1); eng.setPower(false);
+        await H.sleep(100);
+        assert.ok(!eng.cr && !eng.leftover && !eng.track.handover && mock.liveLayers().length === 0, 'Hide');
+        eng.setPower(true);
+        await H.waitFor(() => eng.state === 'on' && eng.owner === 'mtrack' && eng.track.out.shown, 5000, 'Show again');
+        mode(7);
+        hu.feed(VC, 'VehicleCondition', { statusConditionVehicle: 'PARKEN_BN_NIO' });
+        await H.waitFor(() => mock.liveLayers().length === 0 && mock.conns.length === 0, 2000, 'switching off');
+        const bad = log.lines.filter((l) => /^E |refused|FAIL-SAFE/.test(l) && !/switching off|not ready/.test(l));
+        assert.deepStrictEqual(bad, []);
+        assert.ok(log.has(/IDV enter id8-m: scene=\d+ms picture=\d+ms/) && log.has(/IDV enter id8-m: sent to the service after \d+ms/));
+    } finally { clearInterval(keep); }
+    eng.stop();
+    await mock.stop();
 });
 
 test('ID8 M: installed panel renders Hangul in media and navigation and clears both arrow tails', () => {

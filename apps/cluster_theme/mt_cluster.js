@@ -195,8 +195,13 @@ class ClusterOut extends EventEmitter {
         });
         cr.removeAllListeners();
         this.cr = null;
+        // Everything at once, for a next scene that fits beside this one: layers, then fonts, then assets.
+        const all = [];
+        cr.layers.forEach((layer, ref) => all.push({ ref, n: layer.kind === 'asset' ? 2 : layer.kind === 'font' ? 1 : 0 }));
+        all.sort((a, b) => a.n - b.n);
         return {
             cr,
+            dropAll: () => all.forEach(x => cr.drop(x.ref)),
             release: () => layers.concat(fonts, assets).forEach(ref => cr.drop(ref)),
             finish: () => background.forEach(ref => { if (ref) cr.drop(ref); })
         };
@@ -331,6 +336,8 @@ class ClusterOut extends EventEmitter {
         try { fn(); } finally { sock.uncork(); }
     }
     busy() { return !!(this.cr && this.cr.blocked); }
+    /** A picture still waits in this app for the socket: what is sent now would reach the service before it. */
+    pending() { return require('./mt_handover').pending(this.cr); }
 
     /** Sends what changed in view (mt_view.build()). Returns the number of messages sent. */
     apply(view) {

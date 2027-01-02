@@ -141,7 +141,8 @@ class MockCluster extends EventEmitter {
             this.conns = this.conns.filter((c) => c !== conn);
             if (this.hosted && this.hosted.conn === conn.id) this.hosted = null;       // a host ends with its connection
             // what a connection made goes with it
-            this.layers.forEach((l, ref) => { if (l.conn === conn.id && l.state !== 'dropped') l.state = 'dropped'; });
+            // (refs start at 1 again on the next connection: a dead layer kept here would swallow the drop of a new asset under its ref)
+            this.layers.forEach((l, ref) => { if (l.conn === conn.id) { l.state = 'dropped'; this.layers.delete(ref); } });
             this.assets.forEach((a, ref) => { if (a.conn === conn.id) this.assets.delete(ref); });
             this.fonts.forEach((f, ref) => { if (f.conn === conn.id) this.fonts.delete(ref); });
             this.emit('closed', conn.id);

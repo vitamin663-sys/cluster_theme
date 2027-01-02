@@ -10,6 +10,8 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 # Часть 1. По-русски
 
+0.30.7. На стоянке в P с заведённым двигателем переключайте режимы: штатный экран ↔ ID8 M ↔ M Track Custom и штатный экран ↔ M Track Custom, в обе стороны. Фон без стрелок и надписей не должен оставаться. Перед M Track старая картинка ID8 M может стоять не дольше 1,5 с. Запишите видео, затем откройте Log: строки IDV enter. При пустом экране или закрытии приложения прекратите проверку и сохраните журнал.
+
 0.30.4. На стенде проверьте один шаг BC при задержке второго сигнала на 500 мс и порядок страниц при задержке передачи. Сверьте ID8 BC input и ID8 BC sent. На стоянке проверьте обе полосы переключения на стендовых данных, подсказку поверх карты, исполнителя, название и обложку при смене песни. Для EGS сверьте журнал и показание с сервисным прибором.
 
 0.30.3. Только на стенде. Проверьте запуск ID8 M, смену страниц BC при задержке передачи, фон карты и помощи водителю, возврат к штатному экрану. При потере изображения остановите проверку и сохраните журнал.
@@ -251,6 +253,8 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 ---
 
 # Part 2. English
+
+0.30.7. Parked in P with the engine running, change drive modes: factory ↔ ID8 M ↔ M Track Custom and factory ↔ M Track Custom, both ways. No background without its needles and readings may stay. The old ID8 M picture may stand at most 1.5 s before M Track. Film it, then open Log: the lines IDV enter. On a blank screen or an app exit stop and keep the log.
 
 0.30.4. On the bench, delay the mirror BC release by 500 ms. Check one page per tap, including socket stalls, map entry and exit, and wrap. Match ID8 BC input to ID8 BC sent and verify the visible page. Check both shift banks on simulated RPM, turn card visibility over the moving map, map signal loss, title and cover across song changes. Parked with the engine already running and the theme visible, compare the gearbox reading with a reference and check the source in the log. Hide the panel and confirm polling ends.
 
