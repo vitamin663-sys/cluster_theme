@@ -10,6 +10,8 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 # Часть 1. По-русски
 
+0.30.8. На стоянке в P с заведённым двигателем: штатный экран → M Track Custom и ID8 M → M Track Custom, по пять раз, первый раз сразу после запуска и через несколько секунд. Снимите видео и замерьте задержку, затем откройте Log: «static art drawn», «M Track hides», «shutdown requested».
+
 0.30.7. На стоянке в P с заведённым двигателем переключайте режимы: штатный экран ↔ ID8 M ↔ M Track Custom и штатный экран ↔ M Track Custom, в обе стороны. Фон без стрелок и надписей не должен оставаться. Перед M Track старая картинка ID8 M может стоять не дольше 1,5 с. Запишите видео, затем откройте Log: строки IDV enter. При пустом экране или закрытии приложения прекратите проверку и сохраните журнал.
 
 0.30.4. На стенде проверьте один шаг BC при задержке второго сигнала на 500 мс и порядок страниц при задержке передачи. Сверьте ID8 BC input и ID8 BC sent. На стоянке проверьте обе полосы переключения на стендовых данных, подсказку поверх карты, исполнителя, название и обложку при смене песни. Для EGS сверьте журнал и показание с сервисным прибором.
@@ -253,6 +255,8 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 ---
 
 # Part 2. English
+
+0.30.8. Parked in P with the engine running: factory → M Track Custom and ID8 M → M Track Custom, five times each, once right after start and again some seconds later. Film it for the delay, then open Log: "static art drawn", "M Track hides", "shutdown requested".
 
 0.30.7. Parked in P with the engine running, change drive modes: factory ↔ ID8 M ↔ M Track Custom and factory ↔ M Track Custom, both ways. No background without its needles and readings may stay. The old ID8 M picture may stand at most 1.5 s before M Track. Film it, then open Log: the lines IDV enter. On a blank screen or an app exit stop and keep the log.
 

@@ -305,6 +305,7 @@ const TIMING = {
     textArmMs: 1500, textHoldMs: 3000, textsAtOnce: 6,   // text layers (their u_color) fade too, re-armed less often and so many at a time
     stallMs: 300,            // the app later than this with a frame: noted in Diagnostics > Car signals > Display ...
     lateMs: 200,             // ... and the car, not asked meanwhile, has this long to say its speed again
+    catchUpMs: 500,          // after a late tick, speed and rpm back within this do not start the show hold again
     gapHoldMs: 500,          // a readout the car marks invalid keeps its last value this long (never speed or rpm)
     dayNightMs: 2000,        // the car's day or night must stay this long before M Track follows (a bridge, a tunnel's end)
     killPollMs: 1000,

@@ -1,3 +1,7 @@
+Jan 2 2027 (0.30.8, M Track entry, bench only)
+
+The owner's 0.30.7 log: BMW original to M Track took about 2.3 s. Building M Track held the app for about a second (static art 596 ms of it), the car's speed then read as gone, and the show hold ran again. M Track's still pictures are now drawn once per engine scale and numerals setting and kept, and made ahead one at a time while BMW's cluster or ID8 M is up (about 0.6 MiB). After a tick the app itself was late with, speed and rpm back within 500 ms continue the hold that was running; M Track stays hidden while they are missing. Straight back to M Track from M Track no longer waits the hold again. ID8 M's own entry is unchanged. The same log shows MainApp asking the app to shut down once during quick changes (rss 224 MB); the reason is not in the log and is not fixed here. Not seen on the car.
+
 Jan 2 2027 (0.30.7, mode changes, bench only)
 
 Classic, ID8 M and Chicane follow each other on one connection. Between ID8 M and M Track the old scene is dropped only after the pictures of the new one have left the app, so a background alone no longer stays. Into M Track the ID8 M picture stays, frozen, until M Track shows, at most 1.5 seconds, and goes at once when M Track may not show. With M Track on a drive mode the car is checked while BMW's own cluster is chosen, so the one second show hold is not repeated. The log gets two `IDV enter` lines to tell preparing an ID8 M picture from sending it. The reported app exit under rapid changes was not reproduced. Nothing here has run on the car.
