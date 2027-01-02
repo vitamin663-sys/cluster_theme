@@ -153,7 +153,12 @@ class Cluster extends NskEngine {
             this.model.configure(this._modelCfg());
             if (this.state !== 'on' && this.state !== 'connecting') return;
             if (this.owner === this.familyOfLook()) return;
-            const stable = (this.owner === 'classic' || this.owner === 'factory' || this.idv) && this.state === 'on' && this.trackScene ? this.trackScene.stableAt : null;
+            let stable = (this.owner === 'classic' || this.owner === 'factory' || this.idv) && this.state === 'on' && this.trackScene ? this.trackScene.stableAt : null;
+            // M Track on screen this moment had every condition: going straight back to it does not wait again
+            if (this.owner === 'mtrack' && this.state === 'on' && this.track.decision.show) {
+                this.track.warmAt = this.track.now();
+                stable = this.track.warmAt - this.track.sup.holdMs;
+            }
             this._dropLeftover();
             // Retain one visible layer until M Track submits its first frame.
             // M Track needs 63 of the 64 available layers on this connection.

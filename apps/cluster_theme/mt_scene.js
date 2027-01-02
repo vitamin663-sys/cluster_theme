@@ -577,6 +577,7 @@ class TrackScene extends EventEmitter {
         this.stableAt = null;
         this.restoreOn = false;
         this.tickAt = this.loopAt = null;
+        this.lastTick = this.catchUp = null;
         if (!this.probe) this._probeSetup();
         this._checkKill();
         this.killAt = now;
@@ -604,6 +605,48 @@ class TrackScene extends EventEmitter {
         if (state.killed || state.tripped || Gd.vehicleBlocker(state, now)) this.stableAt = null;
         else if (!num(this.stableAt) || now < this.stableAt || now - this.warmAt > T.idleMs * 2) this.stableAt = now;
         this.warmAt = now;
+        this._prepareArt(now);
+    }
+
+    /**
+     * M Track's still pictures, made ahead while another theme is up and the car has been steady for the show hold:
+     * one a call, so no single frame is held long. mt_sheets keeps them, and entering M Track then draws nothing.
+     */
+    _prepareArt(now) {
+        if (!num(this.stableAt) || now - this.stableAt < T.showHoldMs) return;
+        try {
+            const sc = this.data.scale(), opts = { numerals: this.get('scaleLabels') || 'both' };
+            const key = JSON.stringify([sc.max, sc.redline, sc.profile, opts.numerals]);
+            if (key !== this.artKey) {
+                this.artKey = key;
+                const S = require('./mt_sheets'), F = require('./mt_fonts');
+                this.artJobs = [
+                    () => S.panelSheet(), () => { F.num.pixels(); F.lbl.pixels(); require('./mt_art_car').pixels(); },
+                    () => S.bracketSheet(-1, sc, opts), () => S.bracketSheet(1, sc, opts),
+                    () => S.gaugeSheet('fuel', { word: sc.profile === 'diesel' ? 'DIESEL' : '' }),
+                    () => S.gaugeSheet('oil'), () => S.limSheet(),
+                ];
+            }
+            const job = this.artJobs.shift();
+            if (job) job();
+        } catch (e) { this.artJobs = []; this.log.warn('M Track: art not made ahead: ' + e.message); }
+    }
+
+    /**
+     * The app itself was late with a tick (drawing, or a busy head unit), and meanwhile nobody took the car's speed or
+     * rpm: they read as gone, and the show hold would start again. A hold that was running before keeps running when
+     * they are back within catchUpMs. While they are missing M Track stays hidden, as ever.
+     */
+    _catchUp(s, now) {
+        const at = this.mono();
+        if (num(this.lastTick) && at - this.lastTick >= T.stallMs && this.sup.since !== null)
+            this.catchUp = { since: this.sup.since, until: now + T.catchUpMs };
+        this.lastTick = at;
+        const c = this.catchUp;
+        if (!c) return;
+        const reason = Gd.blocker(s, now);
+        if (!reason) { this.sup.since = c.since; this.catchUp = null; }
+        else if (now > c.until || (reason !== 'nospeed' && reason !== 'norpm')) this.catchUp = null;
     }
 
     _tick() {
@@ -620,6 +663,7 @@ class TrackScene extends EventEmitter {
             if (!reason) this.sup.ready(now);
             if (reason !== 'starting' || Gd.vehicleBlocker(s, now) || now - this.warmAt > T.showHoldMs) this.warmEntry = false;
         }
+        this._catchUp(s, now);
         const was = this.decision.show, d = this.decision = this.sup.decide(s, now);
         this._noteShown(was, d, now);
         this._frost(now);

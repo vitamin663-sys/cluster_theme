@@ -708,7 +708,9 @@ test('BMW original, ID8 M and M Track: nothing of the old scene goes before the 
             await go(7, 'id8-m', 1);
             assert.strictEqual(mock.assets.size, 1, 'no picture of M Track stays');
             assert.strictEqual(mock.fonts.size, 0);
+            const back = eng.now();
             await go(1, 'mtrack', 63);
+            assert.ok(eng.now() - back < 800, 'straight back to M Track without another hold: ' + (eng.now() - back) + ' ms');
             assert.ok(!mock.assets.size || Array.from(mock.assets.values()).every((a) => a.opts.w !== 1308), 'no ID8 M picture stays');
         }
         assert.ok(dropped >= 4, String(dropped));
@@ -755,6 +757,40 @@ test('BMW original, ID8 M and M Track: nothing of the old scene goes before the 
     } finally { clearInterval(keep); }
     eng.stop();
     await mock.stop();
+});
+
+test('M Track: its still pictures are drawn once and made ahead, and a late tick does not start the show hold again', () => {
+    const lib = n => require(path.join(stage, 'source/javascript', n));
+    const S = lib('mt_sheets'), scale = { max: 8000, redline: 6500, profile: 'petrol' };
+    assert.strictEqual(S.panelSheet(), S.panelSheet());
+    assert.strictEqual(S.bracketSheet(-1, scale, { numerals: 'both' }), S.bracketSheet(-1, Object.assign({}, scale), { numerals: 'both' }));
+    assert.notStrictEqual(S.bracketSheet(-1, scale, { numerals: 'both' }), S.bracketSheet(-1, { max: 5500, profile: 'diesel' }, { numerals: 'both' }));
+
+    const scene = lib('mt_scene').TrackScene.prototype, T = lib('mt_config').TIMING, Gd = lib('mt_guard');
+    const ahead = { stableAt: 0, data: { scale: () => scale }, get: () => undefined, log: { warn: m => assert.fail(m) } };
+    scene._prepareArt.call(ahead, T.showHoldMs - 1);
+    assert.ok(!ahead.artJobs, 'not before the car has been steady');
+    for (let i = 0; i < 7; i++) scene._prepareArt.call(ahead, T.showHoldMs + i);
+    assert.strictEqual(ahead.artJobs.length, 0);
+
+    // a tick late, the speed gone meanwhile, then back: shown at once, not after another hold
+    let at = 0, now = 10000;
+    const car = { enabled: true, link: 'ready', theme: 'mtrack', speedAt: now, rpmAt: now };
+    const me = { mono: () => at, sup: new Gd.Supervisor(T.showHoldMs), lastTick: null, catchUp: null };
+    const tick = (ms, fresh) => {
+        at += ms; now += ms;
+        if (fresh) car.speedAt = car.rpmAt = now;
+        scene._catchUp.call(me, car, now);
+        return me.sup.decide(car, now);
+    };
+    me.sup.ready(now);
+    assert.strictEqual(tick(50, true).show, true, String(me.sup.reason));
+    assert.strictEqual(tick(1100, false).reason, 'nospeed', 'no old speed is shown');
+    assert.strictEqual(tick(100, true).show, true);
+    // gone for longer than that, the hold starts again
+    tick(1100, false);
+    tick(T.catchUpMs + 100, false);
+    assert.strictEqual(tick(100, true).reason, 'hold');
 });
 
 test('ID8 M: installed panel renders Hangul in media and navigation and clears both arrow tails', () => {

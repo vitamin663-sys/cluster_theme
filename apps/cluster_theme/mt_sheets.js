@@ -400,4 +400,23 @@ function panelSheet() {
     return sh;
 }
 
-module.exports = { limRect, limSheet, panelSheet, bracketRect, gaugeRect, mirrorRect, numeralPos, bracketSheet, gaugeLine, gaugeSheet, gaugeLabelPos };
+/**
+ * A still sheet is the same picture for the same arguments: drawn once for the app's life, however often M Track
+ * opens. Drawing them again on each entry held the app for a second on the head unit, long enough for the car's
+ * speed to count as gone. Nothing writes into a sheet after it is made (the client sends a copy).
+ */
+const kept = new Map();
+function keep(name, draw) {
+    return (...args) => {
+        const key = name + JSON.stringify(args);
+        let v = kept.get(key);
+        if (v === undefined) {
+            if (kept.size >= 24) kept.clear();      // settings changed many times: start again
+            kept.set(key, v = draw(...args));
+        }
+        return v;
+    };
+}
+
+module.exports = { limRect, limSheet: keep('lim', limSheet), panelSheet: keep('panel', panelSheet), bracketRect, gaugeRect,
+    mirrorRect, numeralPos, bracketSheet: keep('bracket', bracketSheet), gaugeLine, gaugeSheet: keep('gauge', gaugeSheet), gaugeLabelPos };
