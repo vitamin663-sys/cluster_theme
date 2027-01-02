@@ -180,7 +180,7 @@ vec3 widget(vec3 rgb,vec2 p) {
             if(max(abs(q.x),abs(q.y))<24.)rgb=crosshair(rgb,q);
         }
     } else if (u_page.x==4.) {
-        ${[475,563,651,739].map((t,j)=>{
+        ${[519,607,695].map((t,j)=>{
             const y=Math.round((t-225)*1600/2250)-80;
             const pos=n=>f(round(y+n)-round(y));
             return 'rgb=temperatures(rgb,p-vec2(0.,'+f(round(y))+'),u_digits['+(2*j)+'],u_digits['+(2*j+1)+'],u_temp['+j+'],p.y-'+f(round(y-21))+',vec4('+[7,11,17,0].map(pos).join(',')+'));';

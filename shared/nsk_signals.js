@@ -602,7 +602,9 @@ class Signals {
             if (g === null) return this._none('gearbox');
             if (this.gbFirst === null) this.gbFirst = g;
             if (Math.abs(g - this.gbFirst) >= 1 && !this.gbMoved) { this.gbMoved = true; this.log.info('gearbox oil: it moves (' + this.gbFirst + ' -> ' + g + ' C): used from now'); }
-            if (this.gbMoved) this._put('gearbox', g);
+            // The live temperature readout accepts the first valid sample.
+            // Keep the movement requirement for the warm-up calculation only.
+            this._put('gearbox', g);
         } };
         // the assistants (0.9.0): the set speed and its state; the speed limit sign. Nothing valid: -1, never a last value
         handlers[DDS] = { functionalLibraryData: (v) => {
@@ -781,7 +783,8 @@ class Signals {
             turnSignals: this.turns.read(this._up(CDS2)),
             rpm: g('rpm'), speed: g('speed'), coolant: g('coolant'), oil: g('oil'),
             stage: stage, gear: gear, program: g('program') || this.program, driveMode: g('driveMode'), dayNight: g('dayNight'), boost: g('boost'),
-            torque: g('torque'), gearbox: g('gearbox'),       // 0.8.0: the warm-up line
+            torque: g('torque'), gearboxOil: g('gearbox'),
+            gearbox: this.gbMoved ? g('gearbox') : null,  // warm-up ignores a stuck provider
             // the info block
             tyres: { FL: n('tyreFL'), FR: n('tyreFR'), RL: n('tyreRL'), RR: n('tyreRR') }, pUnit: g('pUnit'),
             tyreTemps: { FL: n('tyreTFL'), FR: n('tyreTFR'), RL: n('tyreTRL'), RR: n('tyreTRR') }, tUnit: g('tUnit'),      // in degC; shown in tUnit

@@ -40,18 +40,15 @@ test('the kit build (build.py) accepts app.json and produces the package, in a t
     assert.ok(js.indexOf('visible.js') < 0, 'preview-only files do not ship');
 });
 
-test('built manifest only permits read attributes, guidance and the fixed intake sensor channel', () => {
+test('built manifest only permits read attributes and guidance', () => {
     const m = JSON.parse(fs.readFileSync(path.join(stage, 'source/manifest.json'), 'utf8'));
     const mine = Object.keys(H.APP.signals);
+    assert.ok(!Object.keys(m.proxies).some(i=>/tasu/i.test(i)));
+    assert.ok(!fs.existsSync(path.join(stage,'source/javascript/kit/intake.js')));
     const Q = 'de.bmw.infotainment.navigation.guiding.GuidanceEventList';
     mine.forEach((i) => {
         const p = m.proxies[i];
         assert.ok(p && typeof p === 'object', i);
-        if (i === 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu') {
-            assert.deepStrictEqual(p, { instances: 'SystemFunctionsInternalTasuInst1',
-                methods: ['sendTasuRequest'], broadcasts: ['sendTasuResponse'] });
-            return;
-        }
         if (i === Q) {      // the one question the owner allowed (Dec 8 2026): no attribute, no broadcast, the one method
             assert.deepStrictEqual(p, { instances: 'Main_Instance', methods: ['queryContent'] });
             return;
@@ -79,16 +76,6 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
     await H.waitFor(() => hu.ctx.background, 4000, 'the background engine');
     const eng = hu.ctx.background;
     assert.strictEqual(eng.state, 'off', 'OFF after start');
-    // Inject the transport at the bench boundary, leaving the built reader and panel input intact.
-    let intakeRequests = 0;
-    eng.intake.signals = { watch: async (iface, inst, handlers) => ({
-        available: true, shutdown() {}, proxy: { callMethod: async () => {
-            intakeRequests++;
-            handlers.sendTasuResponse({ udsResponse: [0,0,0,0,0,0,18,0,0,98,244,15,76] });
-        } }
-    }) };
-    await eng.intake.tick();
-    assert.strictEqual(intakeRequests, 0);
     await H.sleep(200);
     assert.strictEqual(mock.ops.length, 0, 'nothing reaches cluster-render before Show');
     // the car: drive-ready, parked
@@ -129,10 +116,11 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
     const want = NE.LAYERS.filter((l) => !l.noText).length + 1 + SM.INFO_SLOTS.length + SM.SCALE_KEYS.length + SM.M_KEYS.length + SM.X_KEYS.length + SM.A_KEYS.length + SM.WR_KEYS.length;      // 0.9.0: the assistants, the seven wr (each look's own); 0.24.0: the words of BMW's message
     await H.waitFor(() => mock.liveLayers().length === want, 2000, want + ' layers at the service');
     assert.strictEqual(mock.fonts.size, 2, 'the info block\'s font and the M font');
-    await eng.intake.tick();
-    assert.strictEqual(eng._input().iat, 36, 'vehicle IAT reaches the cluster temperature model');
     hu.feed('de.bmw.infotainment.vehicle.CDS', 'statusEngineTemperature', {temperatureEngineDrive:139, temperatureEngineOilDrive:143});
-    [125,126].forEach(valueTemperatureTransmissionOil => hu.feed('de.bmw.infrastructure.analytics.BasicDataSet', 'basicDataSet', {valueTemperatureTransmissionOil}));
+    [125].forEach(valueTemperatureTransmissionOil => hu.feed('de.bmw.infrastructure.analytics.BasicDataSet', 'basicDataSet', {valueTemperatureTransmissionOil}));
+    assert.strictEqual(eng._input().gearboxOil,77,'parked display uses the first valid sample');
+    assert.strictEqual(eng._input().gearbox,null,'warm-up still waits for a changing sample');
+    [126].forEach(valueTemperatureTransmissionOil => hu.feed('de.bmw.infrastructure.analytics.BasicDataSet', 'basicDataSet', {valueTemperatureTransmissionOil}));
     const cds2 = 'de.bmw.infotainment.vehicle.CDS2';
     hu.feed(cds2,'statusLateralAccelerationMassCenter',{lateralAccelerationCentreOfGravity:37403});
     hu.feed(cds2,'statusLongitudinalAccelerationMassCenter',{longitudinalAccelerationCentreOfGravity:27597});
@@ -159,7 +147,7 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
     checkLamps(false,true,false);
     hu.feed(light,'StatusFunctionsIndicators',0);
     const rows = require(path.join(stage, 'source/javascript/temperatures.js')).temperatureRows(eng._input());
-    assert.deepStrictEqual(rows.map(r => r.value), [95,91,78,36]);
+    assert.deepStrictEqual(rows.map(r => r.value), [95,91,78]);
     assert.ok(rows.every(r => r.min === 0));
     const PK = require(path.join(stage, 'source/javascript/gallery.js'));
     await H.waitFor(() => lastFrame && lastFrame.w === 1600 && PK.themes.slice(0, 8).every((t, i) => {
@@ -372,6 +360,26 @@ test('the built app runs in the stub head unit: starts OFF and draws nothing; Sh
         feed();
         torque(110);
         boost(0.3);
+        const feedAverage = (value, unit) => sig('de.bmw.infotainment.KombiIF','statusBordcomputerAverage',
+            {consumptionAverage1BC1:value, statusUnitOfMeasurementConsumptionBC:unit});
+        hu.settings.set('consumptionUnit','kmL');
+        feedAverage(80,1);
+        const id8=eng._idvInput();
+        assert.strictEqual(id8.trackData.consumption,8);
+        assert.strictEqual(id8.driveTrip.average,12.5,'BC1 before a complete session fuel sample');
+        assert.strictEqual(id8.driveTrip.unit,'km/L');
+        assert.strictEqual(id8.driveTrip.fill,12.5/30);
+        assert.strictEqual(id8.gearboxOil,78);
+        assert.deepStrictEqual(require(path.join(stage,'source/javascript/temperatures.js')).temperatureRows(id8).map(r=>r.value),[104,90,78]);
+        hu.settings.set('consumptionUnit','l100km');
+        feedAverage(125,4);
+        const metric=eng._idvInput();
+        assert.strictEqual(metric.driveTrip.average,metric.trackData.consumption);
+        assert.strictEqual(metric.driveTrip.average,8);
+        assert.strictEqual(metric.driveTrip.unit,'L/100 km');
+        feedAverage(4095,1);
+        await H.waitFor(()=>eng._idvInput().driveTrip.average===null,1800,'drop invalid BC1 instead of showing another trip');
+        feedAverage(80,1);
         const live=eng._idvInput();
         assert.strictEqual(live.oil,104);
         assert.strictEqual(live.trackData.oil,104);
@@ -541,6 +549,51 @@ test('M Track Custom shares the controller and starts hidden with its own page',
         assert.ok(frame, log.lines.join(' | '));
         assert.ok(!log.has(/^E /), log.lines.join(' | '));
     } finally { eng.stop(false); }
+});
+
+test('ID8 M: installed panel renders Hangul in media and navigation and clears both arrow tails', () => {
+    const lib=n=>require(path.join(stage,'source/javascript',n));
+    const Canvas=lib('kit/canvas').Canvas;
+    const font=lib('kit/hangul');
+    // Read every installed font page, including the final partial page.
+    for(let n=0;n<11172+51;n+=font.count){
+        const tile=font.page(n);
+        assert.ok(tile,'missing Korean font page '+n);
+        for(let j=0;j<font.count&&n+j<11172+51;j++){
+            const len=font.advance*font.height;
+            assert.ok(tile.alpha.slice(j*len,(j+1)*len).some(a=>a>128),'empty Korean glyph '+(n+j));
+        }
+    }
+    function sample(str){
+        const cv=new Canvas(540,56),options={literal:true,font:'bold',align:'center'};
+        const width=cv.textWidth(str,32,options);
+        assert.strictEqual(cv.text(str,270,40,32,'#ffffff',options),width);
+        return Buffer.from(cv.d);
+    }
+    assert.ok(sample('\ud55c\uae00').equals(sample('\ud55c\uae00'.normalize('NFD'))));
+    assert.ok(!sample('\uac00').equals(sample('\ud7a3')));
+    assert.ok(!sample('\uc11c\uc6b8\uc5ed BMW 3').equals(sample('??? BMW 3')));
+    const app=lib('idv_catalog').findTheme('id8-m');
+    const scene=new (lib('idv7').Scene)(app,{get:()=>undefined},true);
+    function panel(page,input){
+        scene.page=page;
+        scene.update(input);
+        return Buffer.from(scene.art.d);
+    }
+    const rest=panel('default',{});
+    const on=panel('default',{turnSignals:{left:true,right:true}});
+    for(const x of [800,1091]){
+        const offset=4*(74*1920+x);
+        assert.ok(!on.slice(offset,offset+80*4).equals(rest.slice(offset,offset+80*4)),'arrow tip missing');
+    }
+    assert.ok(rest.equals(panel('default',{})),'no stale green tips after blink-off');
+    for(const page of ['map','media']){
+        const data=str=>page==='map'?{route:{active:true,turn:{road:str}}}:{media:{title:str,artist:str}};
+        const original=panel(page,data('\uc11c\uc6b8\uc5ed'));
+        assert.ok(!original.equals(panel(page,data('???'))),page+' rendered question marks');
+        assert.ok(!original.equals(panel(page,data('\uac15\ub0a8\uc5ed'))),page+' repeated a fallback glyph');
+        assert.ok(original.equals(panel(page,data('\uc11c\uc6b8\uc5ed'))),page+' stale label after update');
+    }
 });
 
 test('ID8 M: factory gear, stop-start, both brakes and a silent map on signal loss', () => {
@@ -811,6 +864,13 @@ test('ID8 M: live gauges and BC widgets send values, preserve service headroom a
         assert.ok(commands.some(m=>m.name===uniform),scene.page+' missing '+uniform);
         assert.ok(commands.every(m=>m.op==='uniform' && m.v.split(' ').every(n=>Number.isFinite(Number(n)))));
     }
+    for (const left of [true,false]) {
+        frames.length=0;
+        update({turnSignals:{left}});
+        assert.strictEqual(frames.length,1);
+        assert.ok(frames[0].length<=80*75*3+27,'one blink only updates one arrow');
+        replay();
+    }
     valuesOnly({speed:81},'u_motion');
     valuesOnly({rpm:1880},'u_right');
     valuesOnly({oil:102},'u_oil');
@@ -873,7 +933,7 @@ test('ID8 M: independent mode, ten BC pages, direct inputs, bounds and missing-s
     const input={speed:100,rpm:3100,gear:4,program:'M',stage:'D',outside:14,clock:new Date(2026,1,10,8,47),fuel:22,
         route:{active:true,turn:{say:'LEFT',road:'Test',dist:'200',unit:'m'}},brakes:{showParkingBrake:true,showAutoHold:true},
         turnSignals:{left:true,right:true},msa:{icon:'active'},limitSign:80,gMeter:{scale:1,x:-.4,y:.25,radii:[.2,.3,.1,.5],peaks:[.1,.2,.3,.4]},
-        oil:98,coolant:90,gearbox:72,iat:22,media:{title:'Test',artist:'Driver',position:31,duration:185},
+        oil:98,coolant:90,gearbox:72,media:{title:'Test',artist:'Driver',position:31,duration:185},
         tyres:{FL:2.2,FR:2.3},tyreTemps:{FL:36,FR:38},pUnit:'bar',tUnit:'F',modeKey:'sportplus',torque:398,boost:1.2,
         driveTrip:{totalKm:30102,tripKm:14.8,unit:'km/L',average:9.2,fill:.31}};
     input.assisted=lib('cluster_lead').assisted({speed:100,lead:{distance:22},accSymbol:true,gapBars:3,cruise:{state:'on',speed:120}});

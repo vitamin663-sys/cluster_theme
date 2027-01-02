@@ -37,11 +37,18 @@ class DriveTrip {
         if (run !== this.fuelStart.run || sumLitres < this.fuelStart.litres) this.complete = false;
         this.litres = sumLitres - this.fuelStart.litres;
     }
-    read(unit) {
-        const ratio = this.complete && this.km > 0 && this.litres > 0 ? this.km / this.litres : null;
+    read(unit, bcLitresPer100) {
+        // The BC snapshot is already normalised to L/100 km, including for
+        // cars that report km/L or MPG. Null explicitly means no BC reading.
+        const session = bcLitresPer100 === undefined;
+        const valid = Number.isFinite(bcLitresPer100) && bcLitresPer100 > 0;
+        const ratio = session ? this.sessionRatio() : valid ? 100 / bcLitresPer100 : null;
         return { totalKm: this.total, tripKm: this.km, unit: unit === 'kmL' ? 'km/L' : 'L/100 km',
-            average: ratio === null ? null : unit === 'kmL' ? ratio : 100 / ratio,
+            average: ratio === null ? null : unit === 'kmL' ? ratio : session ? 100 / ratio : bcLitresPer100,
             fill: ratio === null ? 0 : Math.min(1, ratio / 30) };
+    }
+    sessionRatio() {
+        return this.complete && this.km > 0 && this.litres > 0 ? this.km / this.litres : null;
     }
 }
 module.exports = DriveTrip;

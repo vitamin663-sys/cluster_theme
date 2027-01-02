@@ -153,6 +153,7 @@ test('signals: the torque and the gearbox oil decode; the gearbox oil counts onl
     const s = new Signals({ signals: fake, log: H.makeLog() }, { now: () => 1000 });
     return s.start().then(() => {
         fake.gearboxOil(40);
+        assert.strictEqual(s.read().gearboxOil,40,'temperature readout is available immediately');
         assert.strictEqual(s.read().gearbox, null, 'a first value alone does not count');
         fake.gearboxOil(40);
         assert.strictEqual(s.read().gearbox, null);

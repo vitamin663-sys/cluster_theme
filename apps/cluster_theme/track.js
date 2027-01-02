@@ -18,9 +18,6 @@ class Cluster extends NskEngine {
         this.sig.vehicle = this.vehicle;
         this.themeContext = ctx;
         this.trackScene = null;
-        this.intake = new (require('./kit/intake').Intake)(ctx.signals, ctx.log, this.now, () =>
-            this.state === 'on' && !!this.owner && this.owner !== 'factory' &&
-            this.vs.known && this.vs.state === 10 && !this.vs.drop() && this.powerOn());
         this.sig.onDriveMode = raw => {
             const slot = driveMode(raw);
             if (!slot || slot === this.slot || this.stopped) return;
@@ -69,13 +66,10 @@ class Cluster extends NskEngine {
         // No extra frame loop or warm-up subscriptions. Use the app's
         // existing vehicle readiness checks even when another theme is visible.
         if (this.trackAssigned) this.track.observe(this.now());
-        this.intakeTimer = this._every(() => this.intake.tick(), 500);
         return pending;
     }
 
     stop(orderly) {
-        clearInterval(this.intakeTimer);
-        this.intake.stop();
         super.stop(orderly);
         if (this.trackScene) this.trackScene.stop(!orderly);
     }
@@ -282,9 +276,7 @@ class Cluster extends NskEngine {
 
     _input() {
         const input = super._input();
-        input.iat = this.intake ? this.intake.read() : null;
         this.sig.driveTrip.totalReading(this.vehicle.tele.get('odoKm'));
-        input.driveTrip = this.sig.driveTrip.read(this.settings.get('consumptionUnit'));
         return input;
     }
 
@@ -304,6 +296,8 @@ class Cluster extends NskEngine {
         if (this.owner === 'id8-m') {
             const now = this.now();
             i.trackData = this.vehicle.snapshot(now);
+            // Distance stays local to this drive. Average and units match M Track's BC1 readout.
+            i.driveTrip = this.sig.driveTrip.read(this.settings.get('consumptionUnit'), i.trackData.consumption);
             if (this.idv.widgets) i.dialRpm = this.idv.widgets.rpm(i,now);
             const scale = this.vehicle.scale();
             i.rpmMax = scale.max;

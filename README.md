@@ -6,6 +6,8 @@
 
 The gauges and BC widgets are 5% larger. The bottom row leaves the BMW gear visible. Use the shared M Track and ID8 M gear position setting to align the opening with the car. The map stays quiet while waiting for a signal.
 
+ID8 M draws the full turn arrows and Korean road names, song titles and artists. Trip uses the same BC1 average and unit setting as M Track Custom. Temperatures shows engine oil, coolant and transmission oil. The dedicated intake sensor request has been removed.
+
 ## ID8 M · 0.30.1
 
 The live renderer reuses v34 artwork and sends changing values for the speed and RPM gauges. RPM smoothing applies to the gauge while shift lights follow the current reading. Sport, G-meter and driving assistance update only the changing parts of the display. Frame rate and map startup still need verification in the car.
@@ -29,7 +31,6 @@ Inspect parking and brake indicators, shift programme, speed units, BMW warnings
 Install cluster_theme through MGU Store. Disable other cluster apps and their automatic startup first. Test only when parked. See docs/PARKED_TEST_PLAN.md for the original themes. No on-car verification of this fork.
 
 - Turn signals use read-only notifications from BMW Light (active function and lamp phase) with CDS2 as a backup phase source. With a custom theme active, the gallery header shows the sampled arrows. The shared cluster input exposes turnSignals.left and turnSignals.right for each lit phase. Both arrows light for hazards. Missing direction or stale lamp data leaves the arrows off. The standalone ID8 M preview accepts the same notifications for bench playback and has no direct connection to the car. Signal references are in [Redline](https://github.com/cauliflowermossgrape/idrive7-apps/blob/main/apps/redline/hud-signals.js).
-- Intake temperature (IAT) is optional. While a custom theme is active and the vehicle reports drive readiness, the app reads this one sensor via InternalTasu every two seconds. The home status shows a recent reading in °C. Three unanswered requests pause reads for 30 seconds. No diagnostic writes. Vehicle support is unverified.
 - Common settings > ACC / Driving Assistant defaults to Full screen. Keep custom keeps the theme visible for the assisted driving view. Other warnings and BMW display requests can still take priority.
 - Back returns to the previous page. Home opens the first gallery page.
 - Common settings > BMW notifications defaults to Full screen. Overlay exposes the native bottom Check Control area while the cluster reports a displayed message. Red warnings and separate pop-ups retain priority. Test while parked and use Full screen if any message is clipped or missing.

@@ -18,15 +18,10 @@ const OWN = ['apps/cluster_theme/main.js', 'shared/nsk_engine.js', 'shared/nsk_m
 // the one question the owner allowed (Dec 8 2026, "разрешаю queryContent"): the route's next turn; nothing else may be asked
 const ASK = { 'de.bmw.infotainment.navigation.guiding.GuidanceEventList': ['queryContent'] };
 
-const IAT = 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu';
-test('manifest allows only subscribed fields, route lookup and the intake sensor channel', () => {
+test('manifest allows only subscribed fields and route lookup', () => {
+    assert.ok(!Object.keys(APP.signals).some(k=>/tasu/i.test(k)), 'no intake sensor channel');
     const got = {};
     Object.keys(APP.signals).forEach((i) => {
-        if (i === IAT) {
-            assert.deepStrictEqual(APP.signals[i], { _instances: 'SystemFunctionsInternalTasuInst1',
-                _methods: ['sendTasuRequest'], _broadcasts: ['sendTasuResponse'], _optional: 'intake air temperature only' });
-            return;
-        }
         if (ASK[i]) {         // 0.9.10: GuidanceEventList, asked by nsk_route.js: its instance and the one method, nothing to read or watch
             assert.deepStrictEqual(APP.signals[i]._methods, ASK[i], i + ' methods');
             assert.strictEqual(APP.signals[i]._instances, Route.INST);
@@ -186,47 +181,6 @@ test('Node 8 syntax (eslint ecmaVersion 2017) and runtime APIs', () => {
         const m = newer.exec(code(f));
         assert.ok(!m, f + ' uses ' + (m && m[0]) + ' (not in Node 8.16.2)');
     });
-});
-
-test('IAT is one fixed read while drive-ready, with expiry, filtering, backoff and shutdown', async () => {
-    const { Intake } = require('../kit/runtime/intake');
-    let now = 1000, active = false, receive, closed = false;
-    const calls = [];
-    const sub = { available: true, shutdown: () => { closed = true; },
-        proxy: { callMethod: async (method, req) => { calls.push([method, req]); } } };
-    const sensor = new Intake({ watch: async (iface, inst, handlers) => {
-        assert.strictEqual(iface, IAT);
-        assert.strictEqual(inst, 'SystemFunctionsInternalTasuInst1');
-        receive = handlers.sendTasuResponse;
-        return sub;
-    } }, { info() {}, warn() {} }, () => now, () => active);
-    await sensor.tick();
-    assert.strictEqual(calls.length, 0);
-    active = true;
-    await sensor.tick();
-    assert.deepStrictEqual(calls, [['sendTasuRequest', { sourceAddress: 242, targetAddress: 18,
-        serviceID: 34, subroutineID: 0, udsDataLength: 2, udsData: Buffer.from([244,15]), deadlockTime: 0 }]]);
-    const reply = [0,0,0,0,0,0,18,0,0,98,244,15,76];
-    for (const i of [6,9,10,11]) {
-        const wrong = reply.slice(); wrong[i] = 0;
-        receive({ udsResponse: wrong });
-        assert.strictEqual(sensor.read(), null);
-    }
-    receive({ udsResponse: Buffer.from(reply), errorCode: 'NO_ERROR' });
-    assert.strictEqual(sensor.read(), 36);
-    now += 1999; await sensor.tick(); assert.strictEqual(calls.length, 1);
-    now++; await sensor.tick();
-    reply[12] = 28; receive({ udsResponse: { data: reply } });
-    assert.strictEqual(sensor.read(), -12);
-    for (let n = 0; n < 4; n++) { now += 2000; await sensor.tick(); }
-    assert.strictEqual(sensor.read(), null);
-    now += 2500; await sensor.tick(); assert.strictEqual(calls.length, 5);
-    active = false; sensor.stop(); assert.ok(closed);
-    receive({ udsResponse: reply }); assert.strictEqual(sensor.read(), null);
-    const source = code('kit/runtime/intake.js');
-    assert.strictEqual((source.match(/\.callMethod\(/g) || []).length, 1);
-    assert.ok(source.includes(".callMethod('sendTasuRequest', request(), 1500)"));
-    assert.ok(!/setValue|setField|sendRequest|buildProxy|\.query\(/.test(source));
 });
 
 run('safety.test.js').then((n) => process.exit(n ? 1 : 0));

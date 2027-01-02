@@ -321,12 +321,22 @@ function status(s,i,get) {
     const start=Math.min(i.shiftStart||get('shiftStart')||end-1400,end-300);
     const count=get('shiftLights')!==false&&finite(i.rpm)?clamp(Math.ceil((i.rpm-start)*8/(end-start)),0,8):0;
     const blink=count===8&&get('shiftFlash')!==false&&Math.floor(Date.now()/200)%2===1;
-    if(s.widgets)s.widgets.set('u_shift',[count,blink?1:0,0,0]);
-    // Arrows sit inside the two shift-light banks, clear even at full RPM.
-    section(s,'indicators',300,2,1040,53,[s.widgets?0:count,s.widgets?false:blink,turns.left,turns.right].join('/'),cv=>{
-        if(turns.left)cv.canvas.blit(s.pictures.turnLeft,800-px(300),9-px(2));
-        if(turns.right)cv.canvas.blit(s.pictures.turnRight,1091-px(300),9-px(2));
-        if(count&&!s.widgets)for(let n=0;n<8;n++)for(const dir of [1,-1]){
+    // Use each arrow's full native rectangle for both draw and blink-off.
+    // A single blink must not re-upload the entire shift-light bank.
+    function arrow(key,x,on){
+        const pic=s.pictures[key];
+        synced(s,key,x,9,pic.w,pic.h,!!on,layer=>{
+            if(on)layer.blit(pic,0,0);
+        });
+    }
+    arrow('turnLeft',800,turns.left);
+    arrow('turnRight',1091,turns.right);
+    if(s.widgets){
+        s.widgets.set('u_shift',[count,blink?1:0,0,0]);
+        return;
+    }
+    section(s,'indicators',300,2,1040,30,[count,blink].join('/'),cv=>{
+        if(count)for(let n=0;n<8;n++)for(const dir of [1,-1]){
             const x=Math.round(X(464+(dir===1?0:1382)+57*n*dir))-300;
             const pic=s.pictures[blink||n>=count?'shiftOff':n===6||count===8?'shiftRed':'shiftGold'];
             cv.blit(pic,dir===1?x:x-pic.w,8);
@@ -507,7 +517,7 @@ function renderWidget(cv,s,id,i,values){
     }
     if(id==='temps'&&!s.widgets){
         values.forEach((r,j)=>{
-            const x=X(990)-582,y=Y(475+88*j)-80,at=x+X(312*r.fraction);
+            const x=X(990)-582,y=Y(519+88*j)-80,at=x+X(312*r.fraction);
             if(r.value!==null){
                 if(at>x)cv.quad([[x+2,y+7],[at+2,y+7],[at,y+11],[x,y+11]],white);
                 cv.convex([[at-5,y+17],[at,y+11],[at+5,y+17]],white);
@@ -565,7 +575,7 @@ function liveWidget(s,i,page,values){
     if(page==='temps'){
         const positions=[];
         values.forEach((r,j)=>{
-            const x=X(990)-582,y=Y(475+88*j)-80,at=x+X(312*r.fraction);
+            const x=X(990)-582,y=Y(519+88*j)-80,at=x+X(312*r.fraction);
             const delta=px(at+2)-px(at);
             positions.push(r.value===null?-1:px(at)*8+delta);
             const str=fmt(r.value);

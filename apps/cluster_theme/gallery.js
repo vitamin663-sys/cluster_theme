@@ -238,7 +238,7 @@ class Gallery {
         if (this.temperatures) {
             label(cv, 'Live temperatures', 80, 82, 34, white);
             button(cv, 1340, 42, 180, 56, 'Back', 'closeTemps', () => this.back());
-            const names = ['Engine oil', 'Coolant', 'Transmission oil', 'Intake air (IAT)'];
+            const names = ['Engine oil', 'Coolant', 'Transmission oil'];
             require('./temperatures').temperatureRows(readings).forEach((row, i) => {
                 const y = 166 + i * 106;
                 label(cv, names[i], 80, y, 29, white);
@@ -285,7 +285,7 @@ class Gallery {
                 label(cv, (this.page + 1) + ' / ' + pages, 688, 78, 20, white, 'center');
                 button(cv, 745, 49, 100, 44, 'Next', 'next', () => move(1));
             }
-            if (readings) button(cv, 310, 49, 190, 44, Number.isFinite(readings.iat) ? 'Temps  ' + readings.iat + ' °C' : 'Temperatures', 'tempsLive', () => {
+            if (readings) button(cv, 310, 49, 190, 44, 'Temperatures', 'tempsLive', () => {
                 this.temperatures = true;
                 this.kick();
             });
