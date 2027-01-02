@@ -160,19 +160,25 @@ function shader(bars, view, packedRGB, widgets) {
             dialSource(view.dial));
     }
     if (widgets) {
+        // The still art and the app's drawing are the texture's panel pixels (n); the moving sprites stay in v34's
+        // grid (pixel).
+        const A = require('./id8_atlas'), left = A.OFFSET * 4 / 3, right = left + A.WIDTH * 4 / 3;
+        const tail = A.ROWS * A.WIDTH, sideRows = A.ROWS - A.LOWER;
         lines.push('vec2 pixel=floor(uv*vec2(1920.,720.));',
-            'if(pixel.y<656.){',
+            'vec2 n=floor(panelPoint);',
             'rgb=vec3(7.,7.,9.)/255.;',
-            'if(pixel.y>=506.||(pixel.x>=92.&&pixel.x<1836.)){',
-            'float group=floor(pixel.x*.25); float lane=pixel.x-4.*group;',
-            'float col=group*3.-69.+pixel.y*1308.;',
-            'if(pixel.x<92.)col=858048.+(pixel.y-506.)*69.+group*3.;',
-            'if(pixel.x>=1836.)col=868398.+(pixel.y-506.)*63.+(group-459.)*3.;',
+            'if(n.y>=' + A.LOWER + '.||(n.x>=' + left + '.&&n.x<' + right + '.)){',
+            'float group=floor(n.x*.25); float lane=n.x-4.*group;',
+            'float col=group*3.-' + A.OFFSET + '.+n.y*' + A.WIDTH + '.;',
+            'if(n.x<' + left + '.)col=' + tail + '.+(n.y-' + A.LOWER + '.)*' + A.OFFSET + '.+group*3.;',
+            'if(n.x>=' + right + '.)col=' + (tail + A.OFFSET * sideRows) + '.+(n.y-' + A.LOWER + '.)*' + (A.SIDE - A.OFFSET) +
+                '.+(group-' + right / 4 + '.)*3.;',
+            widgets.bc ? 'if(needArt(n)){' : '{',
             'col+=max(lane-1.,0.);',
             'vec4 a=texel(col); vec4 b=texel(col+1.);',
             'rgb=lane<.5?a.rgb:lane<1.5?vec3(a.a,b.rg):lane<2.5?vec3(a.ba,b.r):a.gba;',
-            '}', widgets.bc ? 'rgb=instruments(bcFace(rgb,pixel),pixel);' : 'rgb=instruments(rgb,pixel);',
-            '}else rgb=vec3(7.,7.,9.)/255.;');
+            '}}',
+            widgets.bc ? 'rgb=instruments(bcFace(rgb,pixel,n),pixel);' : 'rgb=instruments(rgb,pixel);');
     } else if (packedRGB) {
         lines.push('float x=floor(uv.x*1920.); float group=floor(x*0.25); float lane=x-4.*group;',
             'float col=group*3.+max(lane-1.,0.);',
@@ -396,7 +402,13 @@ class Scene {
         const w = atlas ? require('./id8_atlas').WIDTH : this.packedRGB ? 1440 : 1920;
         const h = atlas ? atlas.height : 720;
         const a = this.asset = cr.asset({target:'panel', w, h, format:'rgba8', sampling:this.packedRGB?'nearest':'bilinear'});
-        const pixels = atlas ? atlas.upload(require('./id8_live').fullPanel(this.art,packRGB)) :
+        let still = null;
+        if (atlas) {
+            still = this.still = new (require('./id8_native').Still)();
+            still.ref(this.layout || 'closed', this.activePage || 'default');
+            still.compose(this.art, { x: 0, y: 0, w: 1920, h: 720 });
+        }
+        const pixels = atlas ? atlas.upload(require('./id8_live').fullPanel(still.nat,packRGB)) :
             this.packedRGB ? packRGB(this.art,[{x:0,y:0,w,h:720}]) : Buffer.from(this.art.d.buffer);
         if (this.widgets && this.widgets.bc) require('./id8_bc').install(pixels);
         if (!a || !cr.pixels(a,null,pixels)) throw Error('IDV7 texture rejected');
@@ -426,8 +438,17 @@ class Scene {
             cr.uniform(r,'u_bc',curtain);
             this.sent.u_bc=curtain;
         }
-        if (this.regions.length) {
-            let rects = this.regions.map(x=>x.rect), bytes;
+        let regions = this.regions;
+        if (this.widgets && this.still) {
+            // From v34's grid to the panel's pixels. A new face or page also redraws the widget's place.
+            const N = require('./id8_native');
+            if (this.still.ref(this.layout || 'closed', this.activePage || 'default') && this.layout && this.layout !== 'closed')
+                regions = regions.concat({ rect: { x: 681, y: 96, w: 624, h: 444 } });
+            regions = mergeRegions(regions.map(x => N.panelRect(x.rect)).filter(Boolean)).map(rect => ({ rect }));
+            regions.forEach(x => this.still.compose(this.art, x.rect));
+        }
+        if (regions.length) {
+            let rects = regions.map(x=>x.rect), bytes;
             if (this.packedRGB) {
                 // A transition restores the wide face before composing its BC
                 // content. Merge overlapping uploads from the final art only.
@@ -440,7 +461,7 @@ class Scene {
                 });
                 if (this.widgets) {
                     const asset = this.sentPage!==this.activePage && cr.layers && cr.layers.get(this.asset);
-                    const packed = require('./id8_live').panelUpdate(this.art,rects,packRGB,asset && asset.image,
+                    const packed = require('./id8_live').panelUpdate(this.still.nat,rects,packRGB,asset && asset.image,
                         mergeRegions, this.widgets.bc && require('./id8_bc').patches);
                     rects = packed.rects;
                     bytes = packed.bytes;

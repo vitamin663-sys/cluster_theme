@@ -1,9 +1,9 @@
 'use strict';
 // V34 sprites share the panel asset, so there is no second allocation at
-// theme handoff. All offsets are texels. The panel occupies the first rows.
-// The outside columns of v34 are empty above the bottom status line.
-// Wrap the two narrow status ends into a strip below the cropped main face.
-const WIDTH=1308, ROWS=656, OFFSET=69, SIDE=132, LOWER=506;
+// theme handoff. All offsets are texels (3 hold 4 pixels). The panel, at its
+// own resolution, occupies the first rows. The outside columns are empty
+// above the footer: the two narrow ends below it wrap into a strip.
+const WIDTH=1374, ROWS=720, OFFSET=36, SIDE=66, LOWER=561;
 const SIDE_ROWS=Math.ceil(SIDE*(ROWS-LOWER)/WIDTH);
 class Atlas {
     constructor(pictures) {

@@ -996,7 +996,7 @@ test('ID8 M: BC changes immediately, decodes pages on demand and reuses the comm
     assert.ok(scene.regions.some(r=>r.rect.w===1330),'road replaces common background');
 });
 
-test('ID8 M: full and partial frames reproduce all panel pixels below 8 MiB of service memory', () => {
+test('ID8 M: full and partial frames reproduce all panel pixels below 9 MiB of service memory', () => {
     const lib = n => require(path.join(stage,'source/javascript',n));
     const theme = lib('idv_catalog').findTheme('id8-m');
     const scene = new (lib('idv7').Scene)(theme,{get:()=>undefined});
@@ -1011,7 +1011,7 @@ test('ID8 M: full and partial frames reproduce all panel pixels below 8 MiB of s
     scene.update(input);
     scene.mount(cr);
     const asset = cr.layers.get(scene.asset);
-    assert.ok(asset.image.length*2 < 8*1024*1024);
+    assert.ok(asset.image.length*2 < 9*1024*1024);   // panel pixels since 0.31.0; the service has 16 MiB
     assert.strictEqual(asset.iw*4,1920*3);
     function verify() {
         assert.strictEqual(frames.length,1);
@@ -1080,12 +1080,19 @@ test('ID8 M: after every BC change the widget is the same picture as when it is 
         scene.update(input);
         scene.mount(cr);
         scene.send(true, 1, false, 0);
-        // the widget, source x 681..1305, y 96..540, in the texture's columns; and the shared faces beside it
+        // the widget's panel rectangle, in the texture's columns; and the shared faces beside it
+        const { shared, face } = lib('id8_native'), { OFFSET } = lib('id8_atlas');
+        const live = shared.live, left = Math.floor(live.x / 4) * 3 - OFFSET, right = Math.ceil((live.x + live.w) / 4) * 3 - OFFSET;
         const part = (x, w, y0, y1) => Buffer.concat(Array.from({ length: y1 - y0 }, (_, j) => {
             const p = ((y0 + j) * WIDTH + x) * 4;
             return layers.get(9).image.slice(p, p + w * 4);
         }));
-        return { widget: () => part(441, 471, 96, 540), faces: () => [part(168, 165, 78, 568), part(1098, 66, 78, 568)],
+        const plain = shared.spans.map(([a, b]) => [a - OFFSET, b - a]);
+        const mid = shared.midSpans.map(([a, b]) => [a - OFFSET, b - a]);
+        const y0 = face[1], m0 = y0 + shared.midRows[0], m1 = y0 + shared.midRows[1];
+        return { widget: () => part(left, right - left, live.y, live.y + live.h),
+            faces: () => [...plain.map(([x, w]) => part(x, w, y0, m0)), ...mid.map(([x, w]) => part(x, w, m0, m1)),
+                ...plain.map(([x, w]) => part(x, w, m1, y0 + face[3]))],
             go(to) { scene.page = scene.paintPage = to; scene.update(input); scene.send(true, 1, false, 1000); } };
     };
     const first = {};
@@ -1130,7 +1137,7 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
     scene.mount(cr);
     scene.send(true,1,false);
     const tex=cr.layers.get(scene.asset);
-    assert.ok(tex.image.length*2<8*1024*1024,'leave space for the map source');
+    assert.ok(tex.image.length*2<9*1024*1024,'leave space for the map source');
     assert.ok(scene.fs.indexOf('u_motion')>=0);
     assert.strictEqual(frames.length,1,'single initial artwork');
     // Reconstruct every patch from the real client on an independent texture.
@@ -1154,7 +1161,8 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
         }
         assert.ok(replica.equals(tex.image),'sprite data overwritten by panel patch');
     }
-    const originalTail=Buffer.from(replica.slice(672*tex.iw*4));
+    const tail=lib('id8_atlas').ROWS+8;   // the sprites' rows
+    const originalTail=Buffer.from(replica.slice(tail*tex.iw*4));
     frames.length=commands.length=0;
     function valuesOnly(delta,uniform) {
         frames.length=commands.length=0;
@@ -1167,7 +1175,7 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
         frames.length=0;
         update({turnSignals:{left}});
         assert.strictEqual(frames.length,1);
-        assert.ok(frames[0].length<=80*75*3+27,'one blink only updates one arrow');
+        assert.ok(frames[0].length<=92*84*3+27,'one blink only updates one arrow');   // its 80 x 75 in panel pixels, whole texels
         replay();
     }
     valuesOnly({speed:81},'u_motion');
@@ -1186,7 +1194,7 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
         scene.page=page;
         update({});
         replay();
-        assert.ok(originalTail.equals(replica.slice(672*tex.iw*4)));
+        assert.ok(originalTail.equals(replica.slice(tail*tex.iw*4)));
         frames.length=0;
     }
     // Revisit closed, hosted and common backgrounds. The network copy must
@@ -1204,7 +1212,13 @@ test('ID8 M: one dial shader, sparse BC patches, socket pressure and rapid selec
         frames.length=0;
     }
     const program=scene.fs;
-    assert.ok(program.length<8400, 'keep the startup program small');   // 0.30.11: + the drawn strokes (about 3700 tokens)
+    assert.ok(program.length<9400, 'keep the startup program small');   // + the drawn strokes (0.30.11) and needArt/openFace (0.31.0)
+    // one texture fetch set for each pixel in motion, and the log's count of the app's steps
+    assert.ok(/if\(needArt\(n\)\)/.test(program) && !/mix\(closed,opened/.test(program));
+    const motion=new (lib('id8_bc').Transition)();
+    motion.begin('default','tyres',0);
+    for(let t=0;t<=1200 && motion.pending;t+=30){if(motion.pending.uploaded!==true && t>=300)motion.pending.uploaded=true;motion.step('tyres',t,false);}
+    assert.ok(/^default>tyres \d+ms ticks=\d+ longest=30ms blocked=0$/.test(motion.report),motion.report);
     assert.ok(!/u_page|u_digits|u_trace|u_road|for\s*\(/.test(program),'no BC code or loops in the dial program');
     assert.ok(/strokes\(rgb,src\)/.test(program),'the thin strokes are drawn by the shader');
     assert.ok(!/(^|[^\w\]\)])\.(?!\d)/.test(program),'no number written as a bare dot (the KOMBI would not compile it)');

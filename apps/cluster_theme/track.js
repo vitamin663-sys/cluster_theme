@@ -538,6 +538,11 @@ class Cluster extends NskEngine {
                 this.log.info('ID8 BC sent ' + this.idv.page + ' bytes=' + this.idv.frameBytes +
                     ' build+write=' + (this.last-started) + 'ms blocked=' + this.cr.blocked);
             }
+            const bc = this.idv.widgets && this.idv.widgets.bc;
+            if (bc && bc.report) {
+                this.log.info('ID8 BC motion ' + bc.report + ' step=' + this.tickMs + 'ms');
+                bc.report = null;
+            }
             this.frames++;
             if (this.pendingTrack || this.pendingLook) this.routeLook();
         } catch (err) { this.failSafe('IDV7: ' + err.message); }
