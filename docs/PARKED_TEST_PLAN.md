@@ -10,6 +10,8 @@ with fresh air (engine on in steps 6 to 9), ideally with a second person who can
 
 # Часть 1. По-русски
 
+0.30.2. В положении P сравните ID8 M с M Track Custom. Проверьте штатную букву передачи при переключении BC, старт-стоп, стояночный тормоз, Auto Hold, указатели поворота и края шкал. Проверьте карту при потере сигнала и возврат к штатному экрану. Если показания перекрыты, прекратите проверку. Проверьте обе стрелки поворотов, корейские названия улиц и композиций, средний расход BC1 в обеих единицах и три температуры при первом пуске.
+
 0.30.1. На стоянке в P несколько раз запустите ID8 M с картой и без неё. Проверьте реакцию BC на страницах Sport, G-метра и ассистентов, штатные сообщения и возврат штатного экрана через Hide. При зависании или пустом экране прекратите проверку и сохраните журнал.
 
 0.30.0. На стоянке сравните обороты, передачу и масло в M Track и ID8 M, пробег и наружную температуру в Chicane. Проверьте порядок BC, общие настройки, штатные сообщения и возврат штатного дисплея.
@@ -245,6 +247,8 @@ ID8 и CURVE: кнопка BC до страницы шин): фото; чита�
 ---
 
 # Part 2. English
+
+0.30.2. In P, compare ID8 M with M Track Custom. Check the native gear with BC open and closed, ISG, parking brake, Auto Hold, turn signals and edge visibility. Check map alignment, loss of signal and return to factory. Stop if any display is obscured. Check both arrows on blink and clearing, Korean road and media names, BC1 economy in both units and all three temperatures from the first sample.
 
 0.30.1. Park in P and start ID8 M several times with Map on Cluster both enabled and disabled. Check BC response on Sport, G-meter and assisted driving, factory messages and return to the factory display via Hide. Stop if the display freezes or blanks and capture the log.
 

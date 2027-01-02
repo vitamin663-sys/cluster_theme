@@ -1,3 +1,9 @@
+Jan 2 2027 (0.30.2, ID8 M, bench only)
+
+Scale the dial and BC pages together by 5%, move the footer down 55 pixels, keep the factory gear window open and separate the brake indicators. The map page no longer prints a waiting label. Check fit and BMW layer behaviour on the parked car.
+
+Keep both turn arrows complete and render Korean media and guidance labels with a paged bitmap font. Match M Track Custom's BC1 average. Display the first valid gearbox oil reading while retaining the warm-up movement check. Remove the IAT row, periodic request and manifest access.
+
 Jan 2 2027 (0.30.1, ID8 M, bench only)
 
 The car showed severe ID8 M lag and a pixel memory fail-safe on 0.30.0. The live renderer now reuses v34 artwork, updates gauges and BC values separately and smooths the RPM indicator. Check map startup, BC response and stability while parked. Windows tests discover local graphics tools and read UTF-8 output.

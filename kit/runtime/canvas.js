@@ -9,7 +9,27 @@
  */
 const zlib = require('zlib');
 const fonts = require('./fonts');
+const hangul = require('./hangul');
 const { t } = require('./i18n');
+
+// Both measurement and drawing use the same advances. Keep the original
+// family for Latin digits, punctuation and units in mixed-script labels.
+function textLine(str, size, opts) {
+    let s = opts.literal ? String(str) : t(str);
+    if (/[\u1100-\u11ff]/.test(s) && s.normalize) s = s.normalize('NFC');
+    const font = fonts.get(opts.font || 'label', size, s), spacing = opts.spacing || 0;
+    if (!font) return null;
+    const scale = size / font.size;
+    let width = spacing * Math.max(0, s.length - 1);
+    if (!/[\uac00-\ud7a3\u3131-\u3163]/.test(s))
+        return { s, font, scale, width: width + fonts.measure(font, s) * scale, korean: false };
+    for (const ch of s) {
+        const code = ch.codePointAt(0);
+        if (hangul.index(code) >= 0) width += hangul.advance * size / hangul.size;
+        else width += fonts.measure(font, ch) * scale;
+    }
+    return { s, font, scale, width, korean: true };
+}
 
 /* ---------- colours ---------- */
 const cache = Object.create(null);
@@ -419,15 +439,23 @@ class Canvas {
      */
     text(str, x, y, size, c, opts) {
         opts = opts || {};
-        const s = opts.literal ? String(str) : t(str);
-        const f = fonts.get(opts.font || 'label', size, s);
-        if (!f) return 0;
+        const run = textLine(str, size, opts);
+        if (!run) return 0;
+        const { s, font: f, scale, width: w } = run;
         c = rgba(c);
-        const scale = size / f.size;
-        const w = fonts.measure(f, s) * scale + (opts.spacing || 0) * Math.max(0, s.length - 1);
         let pen = opts.align === 'center' ? x - w / 2 : opts.align === 'right' ? x - w : x;
         for (const ch of s) {
-            const g = f.glyphs[ch.codePointAt(0)] || f.glyphs[63];
+            const code = ch.codePointAt(0);
+            const n = run.korean ? hangul.index(code) : -1;
+            if (n >= 0) {
+                const tile = hangul.page(n), k = size / hangul.size;
+                if (tile) {
+                    this._blit(tile, 0, n % hangul.count * hangul.height, hangul.advance, hangul.height, pen, y - hangul.baseline * k, k, c);
+                    pen += hangul.advance * k + (opts.spacing || 0);
+                    continue;
+                }
+            }
+            const g = f.glyphs[code] || f.glyphs[63];
             if (!g) continue;
             const [gx, gy, gw, gh, ox, oy, adv] = g;
             if (gw && gh) this._blit(f, gx, gy, gw, gh, pen + ox * scale, y + oy * scale, scale, c);
@@ -437,8 +465,8 @@ class Canvas {
     }
 
     textWidth(str, size, opts) {
-        const s = opts && opts.literal ? String(str) : t(str), f = fonts.get((opts && opts.font) || 'label', size, s);
-        return f ? fonts.measure(f, s) * (size / f.size) + ((opts && opts.spacing) || 0) * Math.max(0, s.length - 1) : 0;
+        const run = textLine(str, size, opts || {});
+        return run ? run.width : 0;
     }
 
     /** Blit an alpha glyph from the atlas, scaled (bilinear) and tinted. */

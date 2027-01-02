@@ -597,3 +597,8 @@ bindings, a thumbnail and a different rendering pipeline. No endorsement implied
 ID8 M media cover decoding uses shared/jpeg_decoder.js (jpeg-js).
 Copyright 2011 notmasteryet. Apache License 2.0.
 See licenses/jpeg-decoder-Apache-2.0.txt.
+
+Korean canvas glyphs (kit/fonts/hangul.bin): 32 px bitmap subset of Noto Sans KR
+2.04, weight 600. Copyright 2014-2021 Adobe (http://www.adobe.com/), with
+Reserved Font Name 'Source'. SIL Open Font License 1.1. See the bundled
+kit/fonts/OFL-NotoSansSC.txt for the shared copyright and license text.

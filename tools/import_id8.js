@@ -105,6 +105,13 @@ async function exportLayers(){
                 cut(pic,tracked?'trackedAV':'targetAV',808,384,304,144);
             }
         }
+        if(id==='temps'){
+            // Centre the remaining three scales in the v34 BC aperture.
+            const rows=g.querySelectorAll('#tempsData > g');
+            if(rows.length!==4)throw Error('unexpected v34 temperature rows');
+            rows[3].remove();
+            [519,607,695].forEach((y,j)=>rows[j].setAttribute('transform','translate(990 '+y+')'));
+        }
         const ctx=await raster(g);
         if(['assisted','map'].includes(id))cut(ctx,id,315,78,1330,524);
         else cut(ctx,id,681,96,624,444);
@@ -234,6 +241,7 @@ for(const k of Object.keys(atlas)){
     if(!result.pictures[k] && /^(panel$|mapPanel|assistPanel|tp.|lit[0-8]$)/.test(k))delete atlas[k];
 }
 if(!result.pictures.tyres||!result.pictures.assisted||result.pages.length!==10)throw Error('incomplete original');
+delete atlas.labelIAT;
 const header="'use strict';\n// Offline v34 export. Source HTML SHA-256: "+hash+"\n// See tools/import_id8.js.\nmodule.exports=";
 fs.writeFileSync(output,header+JSON.stringify(atlas)+';\n');
 console.log(result.pages,fs.statSync(output).size)

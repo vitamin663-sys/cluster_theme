@@ -38,3 +38,8 @@ Source graphics and theme data licensed under CC BY 4.0
 https://creativecommons.org/licenses/by/4.0/
 Adapted for Cluster Theme with metric scales and captions, BC widgets, new data
 bindings, a thumbnail and a different rendering pipeline. No endorsement implied.
+
+Korean canvas glyphs (kit/fonts/hangul.bin): 32 px bitmap subset of Noto Sans KR
+2.04, weight 600. Copyright 2014-2021 Adobe (http://www.adobe.com/), with
+Reserved Font Name 'Source'. SIL Open Font License 1.1. See the bundled
+kit/fonts/OFL-NotoSansSC.txt for the shared copyright and license text.

@@ -11,8 +11,20 @@ const finite = Number.isFinite, white = '#fffdf8', cyan = '#5cdcff', red = '#ff4
 const pages = ['default','tyres','map','media','sport','trip','assisted','gmeter','setup','temps'];
 const names = {default:'Default',tyres:'Tyres',map:'Map',media:'Media',sport:'Sport display',trip:'Trip',
     assisted:'Assisted View',gmeter:'G-Meter',setup:'Setup',temps:'Temperatures'};
-const view={panel:{x:0,y:0,w:1920,h:720},source:{x:0,y:0,w:1920,h:720}};
-const mapRect=[698,125,569,370];
+// Transform the v34 face and live dials together at presentation time.
+// Packed texture coordinates and incremental uploads stay in the original grid.
+const gearWindow=require('./mt_config').CAR.gearWindow;
+// Source rectangles below the dial and at its bottom left move as one strip.
+// The first fully clear row below both rails is 583; the side atlas starts at 506.
+const dial={scale:1.05,top:4,split:583,drop:55,lampsX:224,lampsY:506,gear:gearWindow,gearX};
+const view={panel:{x:0,y:0,w:1920,h:720},source:{x:0,y:0,w:1920,h:720},dial};
+const panelX=x=>Math.round(960+(x-960)*dial.scale);
+const panelY=y=>Math.round(y*dial.scale+dial.top);
+const mapRect=[panelX(698),panelY(125),panelX(1267)-panelX(698),panelY(495)-panelY(125)];
+function gearX(get){
+    const x=get('gearWindowX');
+    return finite(x)&&x>0?x:gearWindow.x;
+}
 const fmt = (v,d) => finite(v) ? v.toFixed(d||0) : '--';
 const pad = n => ('0'+n).slice(-2);
 const fraction = n => finite(n) ? clamp(n,0,1) : 0;
@@ -275,7 +287,9 @@ function status(s,i,get) {
     const mode=get('modeTag')===false?'':i.modeName||LABEL[i.modeKey]||'';
     const speedLimit=i.limitSign;
     const msa=i.msa&&i.msa.icon;
-    section(s,'status',12,474,1588,115,JSON.stringify([time&&time.h,time&&time.m,get('clock24'),fmt(i.range),mode,i.modeKey,outside>0,fmt(outside,1),b.showAutoHold,msa,speedLimit,s.layout]),cv=>{
+    // Leave space beside the factory letter on both BC layouts.
+    const msaX=Math.max(s.layout==='closed'?1464:1500,gearX(get)+gearWindow.w+4);
+    section(s,'status',12,474,1588,115,JSON.stringify([time&&time.h,time&&time.m,get('clock24'),fmt(i.range),mode,i.modeKey,outside>0,fmt(outside,1),b.showAutoHold,msa,msaX,speedLimit,s.layout]),cv=>{
         const xTime=75;
         const hh=time?(get('clock24')===false?time.h%12||12:time.h):null;
         numberFace(cv,s,time?pad(hh)+':'+pad(time.m):'--:--',xTime,46,97,21,'left');
@@ -290,27 +304,39 @@ function status(s,i,get) {
         numberFace(cv,s,temp,1436,49,98,21,'left');
         caption(cv,s,'°C',1537,59,'left');
         if(finite(speedLimit)&&speedLimit>0){
-            cv.canvas.blit(s.pictures.limit,584-px(12),580-px(474));
-            text(cv,String(Math.round(speedLimit)),522,55,speedLimit>=100?25:33,'#121217','center',54);
+            // Keep the complete rim within the 656 stored rows before the footer moves.
+            scaleImage(cv.canvas,s.pictures.limit,590-px(12),584-px(474),85,85);
+            text(cv,String(Math.round(speedLimit)),522,54,speedLimit>=100?25:33,'#121217','center',54);
         }
         if(msa){
-            cv.canvas.blit(msa==='active'?s.pictures.msaLamp:s.pictures.msaBlocked,1404+(s.layout!=='closed'?96:0)-px(12),583-px(474));
+            cv.canvas.blit(msa==='active'?s.pictures.msaLamp:s.pictures.msaBlocked,msaX-px(12),583-px(474));
         }
         if(b.showAutoHold)cv.canvas.blit(s.pictures.holdLamp,25-px(12),574-px(474));
     });
-    section(s,'parking',10,423,96,61,b.showParkingBrake,cv=>{
-        if(b.showParkingBrake)cv.canvas.blit(s.pictures.epbLamp,36-px(10),518-px(423));
+    section(s,'parking',10,422,96,52,b.showParkingBrake,cv=>{
+        if(b.showParkingBrake)cv.canvas.blit(s.pictures.epbLamp,36-px(10),506-px(422));
     });
     const max=i.rpmMax||get('rpmMax')||8000;
     const end=i.shiftPoint||get('shiftPoint')||get('redline')||max-500;
     const start=Math.min(i.shiftStart||get('shiftStart')||end-1400,end-300);
     const count=get('shiftLights')!==false&&finite(i.rpm)?clamp(Math.ceil((i.rpm-start)*8/(end-start)),0,8):0;
     const blink=count===8&&get('shiftFlash')!==false&&Math.floor(Date.now()/200)%2===1;
-    if(s.widgets)s.widgets.set('u_shift',[count,blink?1:0,0,0]);
-    section(s,'indicators',300,2,1040,53,[s.widgets?0:count,s.widgets?false:blink,turns.left,turns.right].join('/'),cv=>{
-        if(turns.left)cv.canvas.blit(s.pictures.turnLeft,696-px(300),25-px(2));
-        if(turns.right)cv.canvas.blit(s.pictures.turnRight,1195-px(300),25-px(2));
-        if(count&&!s.widgets)for(let n=0;n<8;n++)for(const dir of [1,-1]){
+    // Use each arrow's full native rectangle for both draw and blink-off.
+    // A single blink must not re-upload the entire shift-light bank.
+    function arrow(key,x,on){
+        const pic=s.pictures[key];
+        synced(s,key,x,9,pic.w,pic.h,!!on,layer=>{
+            if(on)layer.blit(pic,0,0);
+        });
+    }
+    arrow('turnLeft',800,turns.left);
+    arrow('turnRight',1091,turns.right);
+    if(s.widgets){
+        s.widgets.set('u_shift',[count,blink?1:0,0,0]);
+        return;
+    }
+    section(s,'indicators',300,2,1040,30,[count,blink].join('/'),cv=>{
+        if(count)for(let n=0;n<8;n++)for(const dir of [1,-1]){
             const x=Math.round(X(464+(dir===1?0:1382)+57*n*dir))-300;
             const pic=s.pictures[blink||n>=count?'shiftOff':n===6||count===8?'shiftRed':'shiftGold'];
             cv.blit(pic,dir===1?x:x-pic.w,8);
@@ -404,11 +430,9 @@ function tyres(cv,s,i) {
     });
 }
 function renderWidget(cv,s,id,i,values){
-
     const label=(str,x,y,w,size,color)=>text(cv,str,x,y,size||22,color||white,'center',w);
-    if(id==='map'&&!i.mapLive){
-
-        caption(cv,s,i.mapStatus==='Map hosting unavailable'?'지도 표시 미지원':'지도 대기 중',237,180);
+    if(id==='map'&&values){
+        caption(cv,s,'지도 표시 미지원',237,180);
     }
     if(id==='tyres')tyres(cv,s,i);
     if(id==='media'){
@@ -493,7 +517,7 @@ function renderWidget(cv,s,id,i,values){
     }
     if(id==='temps'&&!s.widgets){
         values.forEach((r,j)=>{
-            const x=X(990)-582,y=Y(475+88*j)-80,at=x+X(312*r.fraction);
+            const x=X(990)-582,y=Y(519+88*j)-80,at=x+X(312*r.fraction);
             if(r.value!==null){
                 if(at>x)cv.quad([[x+2,y+7],[at+2,y+7],[at,y+11],[x,y+11]],white);
                 cv.convex([[at-5,y+17],[at,y+11],[at+5,y+17]],white);
@@ -525,7 +549,7 @@ function contents(i,id) {
         return [fmt(d.average,1),d.unit,Math.round(227*fraction(d.fill)),Math.floor(d.totalKm),fmt(d.tripKm,1),i.odoKm];
     }
     case 'gmeter': return i.gMeter;
-    case 'map': return [i.mapLive,i.mapStatus];
+    case 'map': return !i.mapLive&&i.mapStatus==='Map hosting unavailable';
     default: return null;
     }
 }
@@ -551,7 +575,7 @@ function liveWidget(s,i,page,values){
     if(page==='temps'){
         const positions=[];
         values.forEach((r,j)=>{
-            const x=X(990)-582,y=Y(475+88*j)-80,at=x+X(312*r.fraction);
+            const x=X(990)-582,y=Y(519+88*j)-80,at=x+X(312*r.fraction);
             const delta=px(at+2)-px(at);
             positions.push(r.value===null?-1:px(at)*8+delta);
             const str=fmt(r.value);
@@ -632,7 +656,7 @@ function body(s,i,get,v,cruise){
         delete s.cache.widget;
         delete s.cache.velocity;
         delete s.cache.gear;
-        // Original fixed BC surfaces. The HUD itself is never resampled.
+        // Keep BC surfaces and HUD patches in the same source grid.
         // The first default frame is already in the base texture.
         if(initial&&!wide){
             // Save the closed face before speed and gear are added, without
