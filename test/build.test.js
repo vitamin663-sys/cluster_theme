@@ -934,7 +934,8 @@ test('ID8 M: panel bounds, parked gauge tips, BC redraw and tyre layers', () => 
         }
     }
     const lowerBody=4*(406*cv.w+953);
-    assert.ok(scene.art.d[lowerBody+2]>140,'BC car lower body stays blue');
+    // The owner's own Z4 (a dark red body), in place of v34's blue drawing.
+    assert.ok(scene.art.d[lowerBody]>scene.art.d[lowerBody+2]+15,'BC car lower body is the owner\'s red car');
     assert.ok(scene.pictures.face2 && scene.pictures.unitbar);
     scene.page='assisted';
     const follow=(blocks,distance)=>{

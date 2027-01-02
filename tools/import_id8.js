@@ -88,6 +88,12 @@ async function exportLayers(N){
         for(const t of g.querySelectorAll('text')){
             if(+t.getAttribute('y')>=950)t.remove();
         }
+        // The owner's own car (a top view of their Z4, its floor shadow baked in) instead of v34's drawing.
+        // The picture is tools/art/tyre_car.png: the car 258 panel px long, its top at v34's 476.
+        if(id==='tyres'){
+            const car=assert(g.querySelector('#tyreData > g[transform^="translate(1152 480)"]'),'tyre car');
+            car.innerHTML='<image href="'+N.car+'" x="-108.5" y="-48.6" width="217.1" height="377.3"/>';
+        }
         return g;
     }
     const base=pageArt('default');
@@ -254,7 +260,8 @@ async function exportLayers(N){
     // Preserve glyph outlines and both exact layout anchors from the preview.
     return {pictures:out,pages:header};
 }
-const html=source+'<script>('+exportLayers.toString()+')('+JSON.stringify({face:NATIVE.face,widget:NATIVE.widget})+').then(out=>document.body.innerHTML="<pre>"+JSON.stringify(out)+"</pre>").catch(e=>document.body.innerHTML="<pre>"+e.stack+"</pre>")</script>';
+const html=source+'<script>('+exportLayers.toString()+')('+JSON.stringify({face:NATIVE.face,widget:NATIVE.widget,
+    car:'data:image/png;base64,'+fs.readFileSync(path.join(__dirname,'art/tyre_car.png')).toString('base64')})+').then(out=>document.body.innerHTML="<pre>"+JSON.stringify(out)+"</pre>").catch(e=>document.body.innerHTML="<pre>"+e.stack+"</pre>")</script>';
 const sheet=path.join(tmp,'v34.html');
 fs.writeFileSync(sheet,html);
 const url=require('url').pathToFileURL(sheet).href;
